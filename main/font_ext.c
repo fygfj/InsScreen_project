@@ -16,6 +16,7 @@ static const char *TAG = "font_ext";
 
 #define MEF_HEADER_BYTES 12u
 #define FONT_EXT_BLOB_MAX_BYTES (2u * 1024u * 1024u)
+#define FONT_EXT_PRELOAD_BLOBS 0
 
 typedef struct {
     uint16_t px;
@@ -204,6 +205,7 @@ static void scan_locked(void)
         s_info[i].px = s_slots[i].px;
         snprintf(s_info[i].path, sizeof(s_info[i].path), "%s", s_slots[i].path);
         if (font_ext_validate_file(s_slots[i].path, s_slots[i].px, &s_info[i])) {
+#if FONT_EXT_PRELOAD_BLOBS
             const font_ext_info_t *info = &s_info[i];
             if (info->file_size <= FONT_EXT_BLOB_MAX_BYTES) {
                 uint8_t *blob = heap_caps_malloc(info->file_size,
@@ -242,6 +244,7 @@ static void scan_locked(void)
                              (unsigned)info->px, (unsigned long)info->file_size);
                 }
             }
+#endif
         }
         if (!s_info[i].present)
             s_info[i].px = s_slots[i].px;

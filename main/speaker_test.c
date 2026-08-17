@@ -17,6 +17,9 @@ static const char *TAG = "speaker_test";
 #define SPK_BCLK_GPIO      GPIO_NUM_39
 #define SPK_LRCLK_GPIO     GPIO_NUM_40
 #define SPK_DIN_GPIO       GPIO_NUM_41
+/* GPIO35 is reserved on ESP32-S3 N16R8/OPI PSRAM modules. Keep the optional
+ * amp VDD switch disabled unless hardware maps it to a safe GPIO. */
+#define SPK_VDD_EN_GPIO    GPIO_NUM_NC
 #define SPK_SD_MODE_GPIO   GPIO_NUM_42
 
 #define SPK_SAMPLE_RATE_HZ       16000U
@@ -41,10 +44,20 @@ static uint8_t speaker_test_clamp_volume(uint8_t volume_percent)
     return volume_percent;
 }
 
+static uint64_t gpio_mask_if_valid(gpio_num_t gpio)
+{
+    return (gpio == GPIO_NUM_NC) ? 0ULL : (1ULL << (uint32_t)gpio);
+}
+
 static esp_err_t speaker_test_set_amp(bool enabled)
 {
+    uint64_t pin_mask = gpio_mask_if_valid(SPK_SD_MODE_GPIO);
+    const bool has_vdd_en = (SPK_VDD_EN_GPIO != GPIO_NUM_NC);
+    if (has_vdd_en)
+        pin_mask |= gpio_mask_if_valid(SPK_VDD_EN_GPIO);
+
     gpio_config_t cfg = {
-        .pin_bit_mask = 1ULL << SPK_SD_MODE_GPIO,
+        .pin_bit_mask = pin_mask,
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -54,7 +67,19 @@ static esp_err_t speaker_test_set_amp(bool enabled)
     if (err != ESP_OK)
         return err;
 
-    return gpio_set_level(SPK_SD_MODE_GPIO, enabled ? 1 : 0);
+    if (enabled) {
+        if (has_vdd_en) {
+            err = gpio_set_level(SPK_VDD_EN_GPIO, 1);
+            if (err != ESP_OK)
+                return err;
+        }
+        err = gpio_set_level(SPK_SD_MODE_GPIO, 1);
+    } else {
+        err = gpio_set_level(SPK_SD_MODE_GPIO, 0);
+        if (err == ESP_OK && has_vdd_en)
+            err = gpio_set_level(SPK_VDD_EN_GPIO, 0);
+    }
+    return err;
 }
 
 static void speaker_test_fill_tone(int16_t *buffer, size_t frames,
@@ -74,9 +99,16 @@ static void speaker_test_fill_tone(int16_t *buffer, size_t frames,
 esp_err_t speaker_test_play_tone(uint8_t volume_percent)
 {
     volume_percent = speaker_test_clamp_volume(volume_percent);
-    ESP_LOGI(TAG, "Enable amp GPIO%d, play %u Hz I2S test at %u%% on BCLK=%d LRCLK=%d DIN=%d",
-             SPK_SD_MODE_GPIO, SPK_TONE_HZ, (unsigned)volume_percent,
-             SPK_BCLK_GPIO, SPK_LRCLK_GPIO, SPK_DIN_GPIO);
+    if (SPK_VDD_EN_GPIO != GPIO_NUM_NC) {
+        ESP_LOGI(TAG, "Enable amp VDD GPIO%d and MODE GPIO%d, play %u Hz I2S test at %u%% on BCLK=%d LRCLK=%d DIN=%d",
+                 SPK_VDD_EN_GPIO, SPK_SD_MODE_GPIO, SPK_TONE_HZ,
+                 (unsigned)volume_percent, SPK_BCLK_GPIO, SPK_LRCLK_GPIO,
+                 SPK_DIN_GPIO);
+    } else {
+        ESP_LOGI(TAG, "Enable amp MODE GPIO%d, play %u Hz I2S test at %u%% on BCLK=%d LRCLK=%d DIN=%d",
+                 SPK_SD_MODE_GPIO, SPK_TONE_HZ, (unsigned)volume_percent,
+                 SPK_BCLK_GPIO, SPK_LRCLK_GPIO, SPK_DIN_GPIO);
+    }
 
     esp_err_t err = speaker_test_set_amp(true);
     if (err != ESP_OK)
@@ -194,7 +226,8 @@ esp_err_t speaker_test_play_tone(uint8_t volume_percent)
         err = amp_err;
 
     if (err == ESP_OK)
-        ESP_LOGI(TAG, "Speaker beep test done; GPIO%d left low", SPK_SD_MODE_GPIO);
+        ESP_LOGI(TAG, "Speaker beep test done; MODE GPIO%d left low",
+                 SPK_SD_MODE_GPIO);
     else
         ESP_LOGW(TAG, "Speaker test failed: %s", esp_err_to_name(err));
 

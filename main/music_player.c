@@ -29,6 +29,9 @@ static const char *TAG = "music";
 #define MUSIC_BCLK_GPIO        GPIO_NUM_39
 #define MUSIC_LRCLK_GPIO       GPIO_NUM_40
 #define MUSIC_DIN_GPIO         GPIO_NUM_41
+/* Leave VDD control disabled by default. GPIO35 is reserved on ESP32-S3
+ * N16R8/OPI PSRAM modules and reconfiguring it can crash at boot. */
+#define MUSIC_VDD_EN_GPIO      GPIO_NUM_NC
 #define MUSIC_SD_MODE_GPIO     GPIO_NUM_42
 
 #define MUSIC_DEFAULT_VOLUME   35U
@@ -99,6 +102,11 @@ static void *music_alloc_internal(size_t size)
     if (!p)
         p = malloc(size);
     return p;
+}
+
+static uint64_t gpio_mask_if_valid(gpio_num_t gpio)
+{
+    return (gpio == GPIO_NUM_NC) ? 0ULL : (1ULL << (uint32_t)gpio);
 }
 
 const char *music_player_state_name(music_player_state_t state)
@@ -466,8 +474,13 @@ esp_err_t music_player_validate_file(const char *path, const char *filename)
 
 static esp_err_t amp_set_enabled(bool enabled)
 {
+    uint64_t pin_mask = gpio_mask_if_valid(MUSIC_SD_MODE_GPIO);
+    const bool has_vdd_en = (MUSIC_VDD_EN_GPIO != GPIO_NUM_NC);
+    if (has_vdd_en)
+        pin_mask |= gpio_mask_if_valid(MUSIC_VDD_EN_GPIO);
+
     gpio_config_t cfg = {
-        .pin_bit_mask = 1ULL << MUSIC_SD_MODE_GPIO,
+        .pin_bit_mask = pin_mask,
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -476,7 +489,20 @@ static esp_err_t amp_set_enabled(bool enabled)
     esp_err_t err = gpio_config(&cfg);
     if (err != ESP_OK)
         return err;
-    return gpio_set_level(MUSIC_SD_MODE_GPIO, enabled ? 1 : 0);
+
+    if (enabled) {
+        if (has_vdd_en) {
+            err = gpio_set_level(MUSIC_VDD_EN_GPIO, 1);
+            if (err != ESP_OK)
+                return err;
+        }
+        err = gpio_set_level(MUSIC_SD_MODE_GPIO, 1);
+    } else {
+        err = gpio_set_level(MUSIC_SD_MODE_GPIO, 0);
+        if (err == ESP_OK && has_vdd_en)
+            err = gpio_set_level(MUSIC_VDD_EN_GPIO, 0);
+    }
+    return err;
 }
 
 static esp_err_t i2s_open(uint32_t sample_rate_hz, i2s_chan_handle_t *out)
@@ -886,9 +912,15 @@ esp_err_t music_player_init(void)
     xSemaphoreGive(lock);
 
     (void)amp_set_enabled(false);
-    ESP_LOGI(TAG, "ready on BCLK=%d LRCLK=%d DIN=%d MODE=%d volume=%u%%",
-             MUSIC_BCLK_GPIO, MUSIC_LRCLK_GPIO, MUSIC_DIN_GPIO,
-             MUSIC_SD_MODE_GPIO, (unsigned)volume);
+    if (MUSIC_VDD_EN_GPIO != GPIO_NUM_NC) {
+        ESP_LOGI(TAG, "ready on BCLK=%d LRCLK=%d DIN=%d VDD_EN=%d MODE=%d volume=%u%%",
+                 MUSIC_BCLK_GPIO, MUSIC_LRCLK_GPIO, MUSIC_DIN_GPIO,
+                 MUSIC_VDD_EN_GPIO, MUSIC_SD_MODE_GPIO, (unsigned)volume);
+    } else {
+        ESP_LOGI(TAG, "ready on BCLK=%d LRCLK=%d DIN=%d MODE=%d volume=%u%%",
+                 MUSIC_BCLK_GPIO, MUSIC_LRCLK_GPIO, MUSIC_DIN_GPIO,
+                 MUSIC_SD_MODE_GPIO, (unsigned)volume);
+    }
     return ESP_OK;
 }
 

@@ -165,12 +165,6 @@ static void read_once(void)
     xSemaphoreGive(s_read_mu);
 }
 
-static void timer_cb(void *arg)
-{
-    (void)arg;
-    read_once();
-}
-
 static void setup_chg_pin(void)
 {
     gpio_num_t chg_gpio = BAT_MON_CHG_GPIO;
@@ -218,7 +212,7 @@ esp_err_t battery_mon_init(void)
         return err;
     }
 
-    const adc_bitwidth_t bitwidth = ADC_BITWIDTH_12;
+    const adc_bitwidth_t bitwidth = ADC_BITWIDTH_DEFAULT;
     const adc_atten_t atten = ADC_ATTEN_DB_12;
     adc_oneshot_chan_cfg_t ccfg = {
         .bitwidth = bitwidth,
@@ -245,20 +239,8 @@ esp_err_t battery_mon_init(void)
     ESP_LOGI(TAG, "Battery initial: raw=%d vbat=%dmV pct=%u",
              s_last_raw, s_voltage_mv, (unsigned)s_percent);
 
-    const esp_timer_create_args_t targs = {
-        .callback              = &timer_cb,
-        .arg                   = NULL,
-        .dispatch_method       = ESP_TIMER_TASK,
-        .name                  = "battery_mon",
-        .skip_unhandled_events = true,
-    };
-    err = esp_timer_create(&targs, &s_timer);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "esp_timer_create failed, only manual poll available");
-        s_timer = NULL;
-    } else {
-        esp_timer_start_periodic(s_timer, 1000000); /* 1 s，与 Otto 一致 */
-    }
+    s_timer = NULL;
+    ESP_LOGI(TAG, "Battery periodic ADC polling disabled; startup sample retained");
 
     ESP_LOGI(TAG, "BAT_DET GPIO %d unit %d ch %d", (int)BAT_MON_ADC_GPIO, (int)s_unit, (int)s_chan);
     return ESP_OK;

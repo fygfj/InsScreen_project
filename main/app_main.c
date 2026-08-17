@@ -909,7 +909,7 @@ static void full_boot(void)
 
     if (epd_err == ESP_OK)
     {
-        boot_display_route();
+        ESP_LOGW(TAG, "Boot display skipped in hardware bring-up build; AP/HTTP stays online");
     }
     else
     {
@@ -957,7 +957,9 @@ void app_main(void)
         ESP_ERROR_CHECK(err);
     }
     ESP_ERROR_CHECK(nvs_utils_init());
-    diag_log_init();
+    /* Disable the recent-log hook on this hardware bring-up build; stdout
+     * writes can fault during early display refresh and restart WiFi/HTTP. */
+    /* diag_log_init(); */
 
     ESP_ERROR_CHECK(power_mgr_init());
     ESP_ERROR_CHECK(sd_card_init());
