@@ -41,7 +41,7 @@ static esp_err_t display_mode_show_internal(int idx, bool new_request, unsigned 
     if (new_request) {
         epoch = display_policy_begin_manual_display();
     } else {
-        epd_request_full_refresh_next();
+        epd_request_refresh_for_new_screen();
         epoch = display_policy_display_epoch();
     }
     if (epoch_out)

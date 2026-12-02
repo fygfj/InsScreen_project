@@ -62,7 +62,7 @@ void button_set_current_mode(int mode)
     if (mode < 0) mode = 0;
     if (mode >= n) mode = n - 1;
     if (s_mode_idx != mode)
-        epd_request_full_refresh_next();
+        epd_request_refresh_for_new_screen();
     s_mode_idx = mode;
     display_mode_set_active(mode);
 }

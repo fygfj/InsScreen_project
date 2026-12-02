@@ -65,6 +65,12 @@ esp_err_t    epd_display_from_file(const char *path);
 esp_err_t    epd_display_from_buffer(const fb_t *fb);
 /** 同上，但 SPI 传输完成后立即释放 fb，再等待 EPD 刷新——节省 18s 内存占用 */
 esp_err_t    epd_display_fb_free(fb_t *fb);
+/** 换屏（切模式/换页）前调用：差分面板保留快刷基准走短波形，
+ *  不支持的面板等价于 epd_request_full_refresh_next()。
+ *  想强制消除残影请用 epd_request_full_refresh_next()。 */
+void         epd_request_refresh_for_new_screen(void);
+/** 当前面板是否支持差分快刷（有前一帧基准时只翻转变化像素）。 */
+bool         epd_panel_supports_differential(void);
 /** Force the next framebuffer/file display to reload the full refresh setup. */
 void         epd_request_full_refresh_next(void);
 esp_err_t    epd_clear_screen(void);

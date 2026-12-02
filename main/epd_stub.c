@@ -20,6 +20,7 @@
 #include "driver/spi_master.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -1112,6 +1113,10 @@ static void uc8253_begin(bool differential)
 }
 
 /** 写入 0x10（旧帧）/ 0x13（新帧）。由 EPD_CMD_DATA_UC8253 数据模式调用。 */
+#define UC8253_FAST_MAX_STREAK 8   /* 连续差分这么多帧后强制一次 GC，压住残影 */
+
+static int s_uc8253_fast_streak;
+
 static void uc8253_write_frames(const uint8_t *bw, int pb)
 {
     if (pb <= 0)
@@ -1122,6 +1127,14 @@ static void uc8253_write_frames(const uint8_t *bw, int pb)
         s_uc8253_prev = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         s_uc8253_prev_size = s_uc8253_prev ? (size_t)pb : 0;
         s_uc8253_prev_valid = false;
+        s_uc8253_fast_streak = 0;
+    }
+    /* 差分帧数达上限就退回一次整屏重绘（GC 波形会把残影刷干净） */
+    if (s_uc8253_prev_valid && s_uc8253_fast_streak >= UC8253_FAST_MAX_STREAK) {
+        s_uc8253_prev_valid = false;
+        s_uc8253_fast_streak = 0;
+        ESP_LOGI(TAG, "UC8253 ghost-clear refresh (every %d fast frames)",
+                 UC8253_FAST_MAX_STREAK);
     }
     const bool fast = s_uc8253_prev_valid && s_uc8253_prev;
 
@@ -1140,6 +1153,7 @@ static void uc8253_write_frames(const uint8_t *bw, int pb)
         memcpy(s_uc8253_prev, bw, (size_t)pb);
         s_uc8253_prev_valid = true;
     }
+    s_uc8253_fast_streak = fast ? (s_uc8253_fast_streak + 1) : 0;
     ESP_LOGI(TAG, "UC8253 %s frame (%d bytes)", fast ? "fast" : "full", pb);
 }
 
@@ -1173,13 +1187,16 @@ static void uc8253_init(void)
 
 static void uc8253_refresh(void)
 {
+    const int64_t t0 = esp_timer_get_time();
     epd_cmd(0x12);                       /* 触发刷新 */
     esp_rom_delay_us(1000);              /* UC8253 要求至少 200us 后再采样 BUSY */
     epd_wait_ready(true);
+    const int64_t t1 = esp_timer_get_time();
     epd_cmd(0x02);                       /* 下电 */
     epd_wait_ready(false);
     cmd1(0x07, 0xA5);                    /* 深睡 */
     delay_ms(200);
+    ESP_LOGI(TAG, "UC8253 panel refresh %d ms", (int)((t1 - t0) / 1000));
 }
 
 static void ref_ssd1683_refresh(void)
@@ -2419,6 +2436,13 @@ void epd_request_full_refresh_next(void)
 {
     atomic_store(&s_force_full_refresh_next, true);
 }
+void epd_request_refresh_for_new_screen(void)
+{
+    /* 差分面板（UC8253）换屏时保留前一帧基准：整屏换图也走短波形，
+     * 残影由 uc8253_write_frames() 里的每 N 帧 GC 兜底。 */
+    if (!epd_panel_supports_differential())
+        epd_request_full_refresh_next();
+}
 
 static void panel_ensure_ready(void)
 {
@@ -2432,6 +2456,12 @@ static void epd_clear_to_white_locked(void)
     int pb = epd_plane_bytes();
     panel_ensure_ready();
     panel_fill_bw_red(0xFF, 0x00, pb);
+}
+
+/** 当前面板是否具备"前一帧 + 差分波形"的快刷能力（目前只有 UC8253）。 */
+bool epd_panel_supports_differential(void)
+{
+    return panel_desc()->data_mode == EPD_CMD_DATA_UC8253;
 }
 
 bool epd_is_ready(void)

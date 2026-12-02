@@ -110,7 +110,7 @@ unsigned display_policy_begin_manual_display(void)
 {
     atomic_store(&s_manual_screen, true);
     unsigned epoch = atomic_fetch_add(&s_display_epoch, 1) + 1;
-    epd_request_full_refresh_next();
+    epd_request_refresh_for_new_screen();
     scheduler_notify_manual_show();
     return epoch;
 }
@@ -123,7 +123,7 @@ bool display_policy_epoch_is_current(unsigned epoch)
 void display_policy_bump_display_epoch(void)
 {
     atomic_fetch_add(&s_display_epoch, 1);
-    epd_request_full_refresh_next();
+    epd_request_refresh_for_new_screen();
 }
 
 unsigned display_policy_display_epoch(void)
