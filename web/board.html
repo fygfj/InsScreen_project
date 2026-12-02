@@ -158,10 +158,14 @@ input[type=checkbox]{accent-color:var(--ac);margin-right:4px}
 #overlay{width:100%;height:100%}
 
 /* 窄屏（手机）：右侧设置面板改成抽屉，画布拿到整宽 */
-#sidebar-toggle{display:none;position:fixed;right:14px;bottom:74px;z-index:61;width:46px;height:46px;
-  border-radius:50%;border:1px solid var(--cb);background:var(--cd);color:var(--ac);
-  font-size:20px;line-height:1;align-items:center;justify-content:center;cursor:pointer;
-  box-shadow:0 6px 18px rgba(0,0,0,.28)}
+#page-err{display:none;position:fixed;left:0;right:0;top:0;z-index:999;padding:6px 10px;
+  background:#b3261e;color:#fff;font-size:12px;line-height:1.35;
+  white-space:pre-wrap;word-break:break-all;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#page-err:not(:empty){display:block}
+#sidebar-toggle{display:none;position:fixed;right:14px;bottom:74px;z-index:61;width:48px;height:48px;
+  border-radius:50%;border:none;background:var(--ac);color:#fff;
+  font-size:22px;line-height:1;align-items:center;justify-content:center;cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.35)}
 @media(max-width:820px){
   #toolbar{width:46px;min-width:46px;padding:6px 3px}
   .tool-btn .tlbl{display:none}
@@ -1127,15 +1131,16 @@ async function init() {
     overlay.width  = canvas.width;
     overlay.height = canvas.height;
 
-    await loadUserIcons();
-    await loadCanvasImageList();
-    buildIconGrid();
-    buildImageGrid();
-    await loadLayout();   // 加载布局（内部会调 ensureImagesForLayout 和 render）
-    if (!history.length) snapshot(true); // 若 loadLayout 失败则建初始快照
-    render();
-    updateLayerList();
+    /* 事件必须先绑：下面几项要读设备数据，任何一步抛错都不该让画布变哑巴
+       （之前 bindEvents 放在最后，一次加载失败就整页点不动）。 */
     bindEvents();
+
+    try { await loadUserIcons(); }     catch(e) { reportErr(e, '用户图标'); }
+    try { await loadCanvasImageList(); } catch(e) { reportErr(e, '图片列表'); }
+    try { buildIconGrid(); buildImageGrid(); } catch(e) { reportErr(e, '图标网格'); }
+    try { await loadLayout(); }        catch(e) { reportErr(e, '加载布局'); }
+    if (!history.length) snapshot(true); // 若 loadLayout 失败则建初始快照
+    try { render(); updateLayerList(); } catch(e) { reportErr(e, '首次绘制'); }
     bindPanelCollapse();
     updatePanels();
 }
@@ -2070,6 +2075,8 @@ function hitHandle(el, sx, sy) {
    事件
 ═══════════════════════════════════════════════ */
 function bindEvents() {
+    if (bindEvents._done) return;   // 只绑一次（canvas 事件用的是 addEventListener）
+    bindEvents._done = true;
     document.querySelectorAll('.tool-btn').forEach(btn => {
         btn.onclick = () => {
             switchTool(btn.dataset.tool);
@@ -2799,6 +2806,22 @@ function toast(msg) {
 }
 
 init();
+
+/* 把静默失败变成可见：加载/绘制出错时在页面顶部弹一条，方便截图定位 */
+function reportErr(err, stage){
+  try{
+    var b = document.getElementById('page-err');
+    if (!b){
+      b = document.createElement('div');
+      b.id = 'page-err';
+      document.body.appendChild(b);
+    }
+    var msg = err && (err.message || err.reason || err);
+    b.textContent = '⚠ ' + (stage ? stage + '：' : '') + msg;
+  }catch(e){}
+}
+window.addEventListener('error', function(ev){ reportErr(ev.error || ev.message, '脚本错误'); });
+window.addEventListener('unhandledrejection', function(ev){ reportErr(ev.reason, '异步错误'); });
 
 /* 窄屏抽屉：点右下角齿轮开/关右侧设置面板 */
 (function(){
