@@ -245,7 +245,14 @@ static void input_task(void *arg)
                 s_db[i].count = 0;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(POLL_MS));
+        /* CONFIG_FREERTOS_HZ=100 时 1 tick=10ms，pdMS_TO_TICKS(5) 会被整数
+         * 取整成 0。vTaskDelay(0) 不产生任何阻塞，而本任务优先级(5)高于
+         * IDLE(0)，会立刻重新抢占 CPU，导致 IDLE1 永远得不到调度、
+         * 任务看门狗每 5s 报一次。这里强制至少睡 1 个 tick。 */
+        TickType_t ticks = pdMS_TO_TICKS(POLL_MS);
+        if (ticks == 0)
+            ticks = 1;
+        vTaskDelay(ticks);
     }
 }
 

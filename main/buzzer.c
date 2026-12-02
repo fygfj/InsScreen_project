@@ -33,7 +33,6 @@
 #define BUZZER_NVS_KEY_NOTIFY    "notify"
 #define BUZZER_NVS_KEY_LOW_BAT   "lowbat"
 #define BUZZER_NVS_KEY_OTA       "ota"
-#define BUZZER_NVS_KEY_COUNTDOWN "cd"
 #define BUZZER_NVS_KEY_DISP_ERR  "derr"
 #define BUZZER_NVS_KEY_CONTENT   "content"
 #define BUZZER_NVS_KEY_SLEEP     "sleep"
@@ -59,7 +58,6 @@ static buzzer_config_t s_config = {
     .notify_enabled = true,
     .low_battery_enabled = true,
     .ota_enabled = true,
-    .countdown_enabled = true,
     .display_error_enabled = true,
     .content_enabled = true,
     .sleep_enabled = true,
@@ -86,7 +84,6 @@ static buzzer_config_t buzzer_validated_config(const buzzer_config_t *cfg)
         .notify_enabled = true,
         .low_battery_enabled = true,
         .ota_enabled = true,
-        .countdown_enabled = true,
         .display_error_enabled = true,
         .content_enabled = true,
         .sleep_enabled = true,
@@ -123,8 +120,6 @@ static void buzzer_load_config_once(void)
             cfg.low_battery_enabled = (v8 != 0);
         if (nvs_get_u8(h, BUZZER_NVS_KEY_OTA, &v8) == ESP_OK)
             cfg.ota_enabled = (v8 != 0);
-        if (nvs_get_u8(h, BUZZER_NVS_KEY_COUNTDOWN, &v8) == ESP_OK)
-            cfg.countdown_enabled = (v8 != 0);
         if (nvs_get_u8(h, BUZZER_NVS_KEY_DISP_ERR, &v8) == ESP_OK)
             cfg.display_error_enabled = (v8 != 0);
         if (nvs_get_u8(h, BUZZER_NVS_KEY_CONTENT, &v8) == ESP_OK)
@@ -161,8 +156,6 @@ static esp_err_t buzzer_save_config(const buzzer_config_t *cfg)
         err = nvs_set_u8(h, BUZZER_NVS_KEY_LOW_BAT, cfg->low_battery_enabled ? 1 : 0);
     if (err == ESP_OK)
         err = nvs_set_u8(h, BUZZER_NVS_KEY_OTA, cfg->ota_enabled ? 1 : 0);
-    if (err == ESP_OK)
-        err = nvs_set_u8(h, BUZZER_NVS_KEY_COUNTDOWN, cfg->countdown_enabled ? 1 : 0);
     if (err == ESP_OK)
         err = nvs_set_u8(h, BUZZER_NVS_KEY_DISP_ERR, cfg->display_error_enabled ? 1 : 0);
     if (err == ESP_OK)
@@ -337,11 +330,11 @@ esp_err_t buzzer_set_config(const buzzer_config_t *cfg)
         ESP_LOGE(TAG, "config save failed: %s", esp_err_to_name(err));
     else
         ESP_LOGI(TAG,
-                 "config updated: enabled=%d volume=%u startup=%d key=%d notify=%d lowbat=%d ota=%d countdown=%d display_error=%d content=%d sleep=%d",
+                 "config updated: enabled=%d volume=%u startup=%d key=%d notify=%d lowbat=%d ota=%d display_error=%d content=%d sleep=%d",
                  validated.enabled, (unsigned)validated.volume_percent,
                  validated.startup_enabled, validated.key_enabled,
                  validated.notify_enabled, validated.low_battery_enabled,
-                 validated.ota_enabled, validated.countdown_enabled,
+                 validated.ota_enabled,
                  validated.display_error_enabled, validated.content_enabled,
                  validated.sleep_enabled);
     return err;
@@ -372,8 +365,6 @@ bool buzzer_event_is_enabled(buzzer_event_t event)
         return cfg.low_battery_enabled;
     case BUZZER_EVENT_OTA:
         return cfg.ota_enabled;
-    case BUZZER_EVENT_COUNTDOWN:
-        return cfg.countdown_enabled;
     case BUZZER_EVENT_DISPLAY_ERROR:
         return cfg.display_error_enabled;
     case BUZZER_EVENT_CONTENT:

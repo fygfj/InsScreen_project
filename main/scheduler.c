@@ -14,7 +14,6 @@
 
 #include "image_convert.h"
 #include "epd.h"
-#include "clock_display.h"
 #include "display_policy.h"
 #include "display_mode.h"
 #include "power_mgr.h"
@@ -375,12 +374,9 @@ esp_err_t scheduler_set_config(const slideshow_config_t *cfg)
         display_policy_set_manual_screen_active(false);
     }
     if (slideshow_stopped && display_mode_active() == DISPLAY_MODE_SLIDESHOW) {
-        clock_config_t cc;
-        if (clock_display_get_config(&cc) == ESP_OK && cc.enabled) {
-            display_policy_set_manual_screen_active(false);
-            button_set_current_mode(DISPLAY_MODE_CLOCK);
-            power_mgr_save_mode(DISPLAY_MODE_CLOCK);
-        }
+        display_policy_set_manual_screen_active(false);
+        button_set_current_mode(DISPLAY_MODE_CALENDAR);
+        power_mgr_save_mode(DISPLAY_MODE_CALENDAR);
     }
     /* HTTP may call this before scheduler_init() creates the event group (see app_main order). */
     if (s_event) {
@@ -389,7 +385,6 @@ esp_err_t scheduler_set_config(const slideshow_config_t *cfg)
             bits |= BIT_SHOW_NOW;
         xEventGroupSetBits(s_event, bits);
     }
-    clock_display_notify_home_changed();
     if (slideshow_stopped)
         weather_notify_slideshow_stopped();
     return ESP_OK;

@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 
 #include "esp_err.h"
 #include "esp_log.h"
@@ -17,14 +18,9 @@
 #include "time_sync.h"
 #include "scheduler.h"
 #include "weather.h"
-#include "clock_display.h"
 #include "message_board.h"
 #include "canvas_board.h"
 #include "calendar_display.h"
-#include "timetable.h"
-#include "todo.h"
-#include "countdown.h"
-#include "codex_quota.h"
 #include "nvs_utils.h"
 #include "diag_log.h"
 #include "display_mode.h"
@@ -96,7 +92,7 @@ static int normalize_saved_mode(int saved_mode, int mode_count, bool *write_back
     {
         if (write_back)
             *write_back = true;
-        return DISPLAY_MODE_CLOCK;
+        return DISPLAY_MODE_CALENDAR;
     }
 
     if (saved_mode == DISPLAY_MODE_SLIDESHOW && !power_mgr_saved_mode_has_marker())
@@ -104,7 +100,7 @@ static int normalize_saved_mode(int saved_mode, int mode_count, bool *write_back
         ESP_LOGW(TAG, "Saved slideshow mode has no v2 marker; treating it as legacy stale state");
         if (write_back)
             *write_back = true;
-        return DISPLAY_MODE_CLOCK;
+        return DISPLAY_MODE_CALENDAR;
     }
 
     return saved_mode;
@@ -399,17 +395,17 @@ static void boot_display_route(void)
     esp_err_t err = display_mode_show(mode);
     if (err == ESP_OK && mode == DISPLAY_MODE_CALENDAR)
         calendar_display_wait_render_idle();
-    /* 数据源不可用时（典型：轮播图但 SPIFFS 无图）回落到时钟，
+    /* 数据源不可用时（典型：轮播图但 SPIFFS 无图）回落到日历，
      * 保留 NVS 中用户原偏好，等数据补齐后下次启动自动恢复。 */
-    if (err != ESP_OK && mode != DISPLAY_MODE_CLOCK)
+    if (err != ESP_OK && mode != DISPLAY_MODE_CALENDAR)
     {
-        ESP_LOGW(TAG, "boot_display_route: mode %d unavailable (%s), falling back to clock",
+        ESP_LOGW(TAG, "boot_display_route: mode %d unavailable (%s), falling back to calendar",
                  mode, esp_err_to_name(err));
-        err = display_mode_show(DISPLAY_MODE_CLOCK);
+        err = display_mode_show(DISPLAY_MODE_CALENDAR);
         if (err == ESP_OK)
-            mode = DISPLAY_MODE_CLOCK;
+            mode = DISPLAY_MODE_CALENDAR;
         else
-            ESP_LOGW(TAG, "boot_display_route: clock fallback failed (%s)",
+            ESP_LOGW(TAG, "boot_display_route: calendar fallback failed (%s)",
                      esp_err_to_name(err));
     }
     if (err == ESP_OK)
@@ -455,24 +451,11 @@ static bool app_weather_config_ready(void)
     return cfg.enabled && cfg.api_key[0] && cfg.api_host[0] && cfg.location[0];
 }
 
-static bool app_codex_config_ready(void)
-{
-    codex_quota_config_t cfg;
-    if (codex_quota_get_config(&cfg) != ESP_OK)
-        return false;
-    return cfg.enabled && cfg.api_url[0] && cfg.api_key[0];
-}
-
 static void register_display_modes(void)
 {
-    display_mode_register(&(display_mode_entry_t){"clock", "时钟", clock_display_show});
     display_mode_register(&(display_mode_entry_t){"calendar", "日历", calendar_display_show_current});
-    display_mode_register(&(display_mode_entry_t){"timetable", "课程表", timetable_show});
     display_mode_register(&(display_mode_entry_t){"weather", "天气", weather_display_cached});
     display_mode_register(&(display_mode_entry_t){"slideshow", "轮播图", scheduler_show_next_image});
-    display_mode_register(&(display_mode_entry_t){"todo", "待办事项", todo_show});
-    display_mode_register(&(display_mode_entry_t){"countdown", "倒计时", countdown_show});
-    display_mode_register(&(display_mode_entry_t){"codex", "额度", codex_quota_show});
     display_mode_register(&(display_mode_entry_t){"news", "热点资讯", news_feed_show});
 }
 
@@ -487,24 +470,9 @@ static bool quick_mode_needs_wifi(int mode, bool time_valid, bool *needs_weather
         weather_needed = app_weather_config_ready();
         wifi_needed = weather_needed;
         break;
-    case DISPLAY_MODE_CODEX_QUOTA:
-        wifi_needed = app_codex_config_ready();
-        break;
     case DISPLAY_MODE_NEWS:
         wifi_needed = news_feed_config_ready();
         break;
-    case DISPLAY_MODE_CLOCK:
-    {
-        clock_config_t cc;
-        if (!time_valid)
-            wifi_needed = true;
-        if (clock_display_get_config(&cc) == ESP_OK && cc.show_weather)
-        {
-            weather_needed = app_weather_config_ready();
-            wifi_needed = wifi_needed || weather_needed;
-        }
-        break;
-    }
     case DISPLAY_MODE_CALENDAR:
         if (!time_valid)
             wifi_needed = true;
@@ -513,11 +481,6 @@ static bool quick_mode_needs_wifi(int mode, bool time_valid, bool *needs_weather
             weather_needed = app_weather_config_ready();
             wifi_needed = wifi_needed || weather_needed;
         }
-        break;
-    case DISPLAY_MODE_TIMETABLE:
-    case DISPLAY_MODE_TODO:
-    case DISPLAY_MODE_COUNTDOWN:
-        wifi_needed = !time_valid;
         break;
     case DISPLAY_MODE_SLIDESHOW:
     {
@@ -540,11 +503,6 @@ static bool full_boot_should_prefetch_weather(int mode)
 {
     switch (mode)
     {
-    case DISPLAY_MODE_CLOCK:
-    {
-        clock_config_t cc;
-        return clock_display_get_config(&cc) == ESP_OK && cc.show_weather;
-    }
     case DISPLAY_MODE_CALENDAR:
         return calendar_display_style_uses_weather();
     case DISPLAY_MODE_WEATHER:
@@ -559,22 +517,12 @@ static const char *mode_name_for_log(int mode)
 {
     switch (mode)
     {
-    case DISPLAY_MODE_CLOCK:
-        return "clock";
     case DISPLAY_MODE_CALENDAR:
         return "calendar";
-    case DISPLAY_MODE_TIMETABLE:
-        return "timetable";
     case DISPLAY_MODE_WEATHER:
         return "weather";
     case DISPLAY_MODE_SLIDESHOW:
         return "slideshow";
-    case DISPLAY_MODE_TODO:
-        return "todo";
-    case DISPLAY_MODE_COUNTDOWN:
-        return "countdown";
-    case DISPLAY_MODE_CODEX_QUOTA:
-        return "codex";
     case DISPLAY_MODE_NEWS:
         return "news";
     default:
@@ -619,14 +567,8 @@ static void quick_refresh_and_sleep(void)
     weather_skip_initial_task_fetch_once();
     weather_set_quick_refresh_network_allowed(false);
     ESP_ERROR_CHECK(weather_init());
-    ESP_ERROR_CHECK(clock_display_init());
-    /* 与 full_boot 一致：日历依赖 s_mutex，未 init 则 calendar_display_show 直接失败并触发回退到时钟 */
+    /* 与 full_boot 一致：日历依赖 s_mutex，未 init 则 calendar_display_show 直接失败并触发回落到日历本身 */
     ESP_ERROR_CHECK(calendar_display_init());
-    ESP_ERROR_CHECK(timetable_init());
-    ESP_ERROR_CHECK(todo_init());
-    ESP_ERROR_CHECK(countdown_init());
-    codex_quota_set_auto_network_allowed(false);
-    ESP_ERROR_CHECK(codex_quota_init());
     if (news_feed_init() != ESP_OK)
         ESP_LOGW(TAG, "Quick-refresh: news unavailable");
 
@@ -642,7 +584,6 @@ static void quick_refresh_and_sleep(void)
     bool prefetch_weather = false;
     bool need_wifi = quick_mode_needs_wifi(mode, time_valid, &prefetch_weather);
     weather_set_quick_refresh_network_allowed(need_wifi);
-    codex_quota_set_auto_network_allowed(need_wifi);
 
     display_policy_set_manual_screen_active(true);
 
@@ -682,10 +623,6 @@ static void quick_refresh_and_sleep(void)
     {
         prefetch_weather = prefetch_weather && need_wifi;
     }
-    else if (mode == DISPLAY_MODE_CLOCK)
-    {
-        prefetch_weather = prefetch_weather && need_wifi;
-    }
     if (prefetch_weather)
     {
         esp_err_t wx_err = weather_request_cache_fetch_wait(120000);
@@ -711,8 +648,8 @@ static void quick_refresh_and_sleep(void)
 
     if (err != ESP_OK)
     {
-        ESP_LOGW(TAG, "Quick-refresh: mode %d failed, trying clock", mode);
-        err = display_mode_show_request(0, NULL);
+        ESP_LOGW(TAG, "Quick-refresh: mode %d failed, trying calendar", mode);
+        err = display_mode_show_request(DISPLAY_MODE_CALENDAR, NULL);
         used_fallback = true;
     }
 
@@ -729,19 +666,19 @@ static void quick_refresh_and_sleep(void)
         }
         else
         {
-            /* Fell back to clock for *this* wake-up only.
+            /* Fell back to calendar for *this* wake-up only.
              * Keep the user's preferred mode in NVS so next wake-up
              * retries it (e.g. SNTP may succeed by then). */
-            ESP_LOGW(TAG, "Quick-refresh: showing clock as fallback, "
+            ESP_LOGW(TAG, "Quick-refresh: showing calendar as fallback, "
                           "keeping saved mode %d for next wake",
                      mode);
         }
-        if (strcmp(display_mode_name(used_fallback ? 0 : mode), "calendar") == 0)
+        if (strcmp(display_mode_name(used_fallback ? DISPLAY_MODE_CALENDAR : mode), "calendar") == 0)
             calendar_display_wait_render_idle();
     }
     else
     {
-        ESP_LOGW(TAG, "Quick-refresh: clock fallback also failed");
+        ESP_LOGW(TAG, "Quick-refresh: calendar fallback also failed");
     }
 
     if (displayed)
@@ -835,20 +772,12 @@ static void full_boot(void)
         weather_set_quick_refresh_network_allowed(true);
         if (weather_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: weather unavailable");
-        if (clock_display_init() != ESP_OK)
-            ESP_LOGW(TAG, "Diagnostic init: clock unavailable");
         if (message_board_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: message board unavailable");
         if (canvas_board_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: canvas unavailable");
         if (calendar_display_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: calendar unavailable");
-        if (timetable_init() != ESP_OK)
-            ESP_LOGW(TAG, "Diagnostic init: timetable unavailable");
-        if (todo_init() != ESP_OK)
-            ESP_LOGW(TAG, "Diagnostic init: todo unavailable");
-        if (countdown_init() != ESP_OK)
-            ESP_LOGW(TAG, "Diagnostic init: countdown unavailable");
         if (news_feed_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: news unavailable");
         ESP_LOGW(TAG, "SPIFFS diagnostic mode: content display and sleep arming are disabled");
@@ -867,13 +796,9 @@ static void full_boot(void)
     display_policy_set_manual_screen_active(true);
 
     ESP_ERROR_CHECK(scheduler_init());
-    ESP_ERROR_CHECK(clock_display_init());
     ESP_ERROR_CHECK(message_board_init());
     ESP_ERROR_CHECK(canvas_board_init());
     ESP_ERROR_CHECK(calendar_display_init());
-    ESP_ERROR_CHECK(timetable_init());
-    ESP_ERROR_CHECK(todo_init());
-    ESP_ERROR_CHECK(countdown_init());
     if (news_feed_init() != ESP_OK)
         ESP_LOGW(TAG, "News init failed; continuing without news");
     {
@@ -902,14 +827,15 @@ static void full_boot(void)
     }
     weather_set_quick_refresh_network_allowed(true);
     ESP_ERROR_CHECK(weather_init());
-    codex_quota_set_auto_network_allowed(true);
-    ESP_ERROR_CHECK(codex_quota_init());
 
     register_display_modes();
 
     if (epd_err == ESP_OK)
     {
-        ESP_LOGW(TAG, "Boot display skipped in hardware bring-up build; AP/HTTP stays online");
+        /* 上电先刷欢迎页，停留约 10s 后恢复到 NVS 里保存的显示模式。
+         * 这段必须执行，否则 EPD 初始化后没有任何刷新请求，面板会一直停在
+         * 上电白屏状态，直到用户转动编码器/按键触发第一次 display_mode_show()。 */
+        boot_display_route();
     }
     else
     {

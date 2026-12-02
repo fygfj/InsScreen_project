@@ -110,6 +110,25 @@ esp_err_t calendar_display_init(void)
 }
 
 /** 与 clock/timetable 一致：优先 SNTP 后的本地时区；未同步则退回系统 localtime */
+/* 设备从未同步过 SNTP 时（典型情况：没连过 WiFi），系统时间可能是 1970，
+ * 万年历会被直接拒绝渲染、点按钮毫无反应。这里用固件编译日期兜底，
+ * 保证至少能出画面；连上 WiFi 校时后自动回到真实日期。 */
+static bool cal_compile_date(int *out_y, int *out_m, int *out_d)
+{
+    static const char mons[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    char mon[4] = {0};
+    int day = 0, year = 0;
+    if (sscanf(__DATE__, "%3s %d %d", mon, &day, &year) != 3)
+        return false;
+    const char *p = strstr(mons, mon);
+    if (!p)
+        return false;
+    *out_y = year;
+    *out_m = (int)((p - mons) / 3) + 1;
+    *out_d = day;
+    return true;
+}
+
 static void cal_today_ymd(int *out_y, int *out_m, int *out_d)
 {
     struct tm loc;
@@ -117,6 +136,11 @@ static void cal_today_ymd(int *out_y, int *out_m, int *out_d)
         *out_y = loc.tm_year + 1900;
         *out_m = loc.tm_mon + 1;
         *out_d = loc.tm_mday;
+        return;
+    }
+    if (cal_compile_date(out_y, out_m, out_d)) {
+        ESP_LOGW(TAG, "calendar: local time invalid, using build date %04d-%02d-%02d",
+                 *out_y, *out_m, *out_d);
         return;
     }
     *out_y = 0;
@@ -1048,16 +1072,16 @@ esp_err_t calendar_display_show(int year, int month)
         return ESP_ERR_INVALID_STATE;
 
     if (year == 0 || month == 0) {
-        struct tm t;
-        if (time_sync_get_local_relaxed(&t)) {
-            if (year == 0)
-                year = t.tm_year + 1900;
-            if (month == 0)
-                month = t.tm_mon + 1;
-        } else {
-            ESP_LOGW(TAG, "calendar show rejected: local time is not valid");
+        int ty, tm, td;
+        cal_today_ymd(&ty, &tm, &td);
+        if (ty == 0 || tm == 0) {
+            ESP_LOGW(TAG, "calendar show rejected: no usable date");
             return ESP_ERR_INVALID_STATE;
         }
+        if (year == 0)
+            year = ty;
+        if (month == 0)
+            month = tm;
     }
 
     if (month < 1 || month > 12 || year < CAL_YEAR_MIN || year > CAL_YEAR_MAX)
@@ -1100,14 +1124,9 @@ esp_err_t calendar_display_show(int year, int month)
 
 esp_err_t calendar_display_show_current(void)
 {
-    struct tm tm;
-    if (!time_sync_get_local_relaxed(&tm)) {
-        /* SNTP not yet synced — fall back to system localtime
-         * (may be epoch 1970 on first boot, but better than refusing to render) */
-        ESP_LOGW(TAG, "calendar show rejected: local time is not valid");
-        return ESP_ERR_INVALID_STATE;
-    }
-    return calendar_display_show(tm.tm_year + 1900, tm.tm_mon + 1);
+    /* 统一走 calendar_display_show 的日期兜底逻辑（含无 SNTP 时用编译日期），
+     * 这里不再单独校验时间，否则没连 WiFi 时永远显示不出来。 */
+    return calendar_display_show(0, 0);
 }
 
 bool calendar_display_style_uses_weather(void)

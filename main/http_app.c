@@ -31,18 +31,13 @@
 #include "time_sync.h"
 #include "scheduler.h"
 #include "weather.h"
-#include "clock_display.h"
 #include "display_policy.h"
 #include "message_board.h"
 #include "canvas_board.h"
 #include "calendar_display.h"
-#include "timetable.h"
-#include "todo.h"
 #include "power_mgr.h"
 #include "button.h"
 #include "display_mode.h"
-#include "countdown.h"
-#include "codex_quota.h"
 #include "spiffs_mount.h"
 #include "battery_mon.h"
 #include "ui_theme.h"
@@ -502,11 +497,6 @@ static esp_err_t news_page_get_handler(httpd_req_t *req)
     return http_send_embedded_html(req, news_html_start, news_html_end);
 }
 
-static esp_err_t clock_page_get_handler(httpd_req_t *req)
-{
-    return http_send_embedded_html(req, clock_html_start, clock_html_end);
-}
-
 static esp_err_t calendar_page_get_handler(httpd_req_t *req)
 {
     return http_send_embedded_html(req, calendar_html_start, calendar_html_end);
@@ -516,13 +506,6 @@ static esp_err_t message_page_get_handler(httpd_req_t *req)
 {
     return http_send_embedded_html(req, message_html_start, message_html_end);
 }
-
-static esp_err_t codex_page_get_handler(httpd_req_t *req)
-{
-    return http_send_embedded_html(req, codex_html_start, codex_html_end);
-}
-
-/* timetable/todo/countdown UI handlers moved to http_features.c */
 
 /* 鈹€鈹€ GET /wifi_status 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
@@ -1170,192 +1153,6 @@ static esp_err_t news_show_post_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-static esp_err_t codex_quota_config_get_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-
-    codex_quota_config_t cfg;
-    codex_quota_data_t data;
-    codex_quota_get_config(&cfg);
-    codex_quota_get_data_copy(&data);
-
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "JSON 鍐呭瓨涓嶈冻");
-        return ESP_OK;
-    }
-    cJSON_AddBoolToObject(root, "enabled", cfg.enabled);
-    cJSON_AddStringToObject(root, "api_url", cfg.api_url);
-    cJSON_AddStringToObject(root, "api_key", "");
-    cJSON_AddBoolToObject(root, "api_key_set", cfg.api_key[0] != '\0');
-    cJSON_AddStringToObject(root, "unit", cfg.unit);
-    cJSON_AddNumberToObject(root, "refresh_min", cfg.refresh_min);
-    cJSON_AddBoolToObject(root, "has_data", data.valid);
-    if (data.valid) {
-        cJSON_AddNumberToObject(root, "remaining", data.remaining);
-        cJSON_AddNumberToObject(root, "used", data.used);
-        cJSON_AddNumberToObject(root, "total", data.total);
-        cJSON_AddNumberToObject(root, "percent_used", data.percent_used);
-        cJSON_AddNumberToObject(root, "request_count", data.request_count);
-        cJSON_AddStringToObject(root, "update_time", data.update_time);
-        cJSON_AddStringToObject(root, "account", data.account);
-        cJSON_AddStringToObject(root, "message", data.message);
-    }
-    char *str = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-    if (!str) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "JSON 鍐呭瓨涓嶈冻");
-        return ESP_OK;
-    }
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, str, HTTPD_RESP_USE_STRLEN);
-    free(str);
-    return ESP_OK;
-}
-
-static esp_err_t codex_quota_config_post_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-    char buf[768] = {0};
-        if (!http_read_request_body(req, buf, sizeof(buf), "request body too large"))
-        return ESP_OK;
-
-    cJSON *root = cJSON_Parse(buf);
-    if (!root) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON 鏍煎紡閿欒");
-        return ESP_OK;
-    }
-
-    codex_quota_config_t cfg;
-    codex_quota_get_config(&cfg);
-
-    cJSON *j;
-    if ((j = cJSON_GetObjectItem(root, "enabled")) && cJSON_IsBool(j))
-        cfg.enabled = cJSON_IsTrue(j);
-    const char *s;
-    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "api_url"))))
-        snprintf(cfg.api_url, sizeof(cfg.api_url), "%s", s);
-    cJSON *jk = cJSON_GetObjectItem(root, "api_key");
-    if (jk && cJSON_IsString(jk) && jk->valuestring && jk->valuestring[0])
-        snprintf(cfg.api_key, sizeof(cfg.api_key), "%s", jk->valuestring);
-    j = cJSON_GetObjectItem(root, "api_key_clear");
-    if (j && cJSON_IsTrue(j))
-        cfg.api_key[0] = '\0';
-    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "unit"))))
-        snprintf(cfg.unit, sizeof(cfg.unit), "%s", s);
-    if ((j = cJSON_GetObjectItem(root, "refresh_min")) && cJSON_IsNumber(j))
-        cfg.refresh_min = (uint32_t)j->valuedouble;
-    cJSON_Delete(root);
-
-    codex_quota_set_config(&cfg);
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, "{\"ok\":true}");
-    return ESP_OK;
-}
-
-static esp_err_t codex_quota_show_post_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-    if (!http_require_epd_ready(req))
-        return ESP_OK;
-
-    drain_request_body(req);
-
-    esp_err_t err = codex_quota_show();
-    if (err == ESP_OK) {
-        button_set_current_mode(DISPLAY_MODE_CODEX_QUOTA);
-        power_mgr_save_mode(DISPLAY_MODE_CODEX_QUOTA);
-        buzzer_beep_content_success();
-    } else {
-        buzzer_beep_display_error();
-    }
-    char json[96];
-    snprintf(json, sizeof(json), "{\"ok\":%s}", err == ESP_OK ? "true" : "false");
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
-    return ESP_OK;
-}
-
-/* 鈹€鈹€ GET /clock_config 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
-
-static esp_err_t clock_config_get_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-
-    clock_config_t cfg;
-    clock_display_get_config(&cfg);
-
-    char json[128];
-    snprintf(json, sizeof(json),
-             "{\"enabled\":%s,\"style\":%d,\"show_weather\":%s}",
-             cfg.enabled ? "true" : "false",
-             (int)cfg.style,
-             cfg.show_weather ? "true" : "false");
-
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
-    return ESP_OK;
-}
-
-/* 鈹€鈹€ POST /clock_config 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
-
-static esp_err_t clock_config_post_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-    char buf[128] = {0};
-        if (!http_read_request_body(req, buf, sizeof(buf), "request body too large"))
-        return ESP_OK;
-
-    cJSON *root = cJSON_Parse(buf);
-    if (!root) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON 鏍煎紡閿欒");
-        return ESP_OK;
-    }
-
-    clock_config_t cfg;
-    clock_display_get_config(&cfg);
-
-    cJSON *j;
-    if ((j = cJSON_GetObjectItem(root, "enabled")) && cJSON_IsBool(j))
-        cfg.enabled = cJSON_IsTrue(j);
-    if ((j = cJSON_GetObjectItem(root, "style")) && cJSON_IsNumber(j))
-        cfg.style = (uint8_t)j->valueint;
-    if ((j = cJSON_GetObjectItem(root, "show_weather")) && cJSON_IsBool(j))
-        cfg.show_weather = cJSON_IsTrue(j);
-    cJSON_Delete(root);
-
-    clock_display_set_config(&cfg);
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, "{\"ok\":true}");
-    return ESP_OK;
-}
-
-/* 鈹€鈹€ POST /clock_show 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
-
-static esp_err_t clock_show_post_handler(httpd_req_t *req)
-{
-    if (!http_check_basic_auth(req)) return ESP_OK;
-    if (!http_require_epd_ready(req))
-        return ESP_OK;
-
-    drain_request_body(req);
-
-    display_policy_bump_display_epoch();
-    esp_err_t err = clock_display_show();
-    if (err == ESP_OK) {
-        button_set_current_mode(DISPLAY_MODE_CLOCK);
-        power_mgr_save_mode(DISPLAY_MODE_CLOCK);
-        buzzer_beep_content_success();
-    } else {
-        buzzer_beep_display_error();
-    }
-    char json[96];
-    snprintf(json, sizeof(json), "{\"ok\":%s}", err == ESP_OK ? "true" : "false");
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
-    return ESP_OK;
-}
-
 /* 鈹€鈹€ GET /msg_config 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
 
 static esp_err_t msg_config_get_handler(httpd_req_t *req)
@@ -1739,7 +1536,7 @@ static esp_err_t buzzer_config_get_handler(httpd_req_t *req)
     snprintf(buf, sizeof(buf),
              "{\"enabled\":%s,\"volume\":%u,\"startup\":%s,\"key\":%s,"
              "\"notify\":%s,\"low_battery\":%s,\"ota\":%s,"
-             "\"countdown\":%s,\"display_error\":%s,\"content\":%s,"
+             "\"display_error\":%s,\"content\":%s,"
              "\"sleep\":%s,\"initialized\":%s,"
              "\"running\":%s,\"pattern_running\":%s}",
              cfg.enabled ? "true" : "false",
@@ -1749,7 +1546,6 @@ static esp_err_t buzzer_config_get_handler(httpd_req_t *req)
              cfg.notify_enabled ? "true" : "false",
              cfg.low_battery_enabled ? "true" : "false",
              cfg.ota_enabled ? "true" : "false",
-             cfg.countdown_enabled ? "true" : "false",
              cfg.display_error_enabled ? "true" : "false",
              cfg.content_enabled ? "true" : "false",
              cfg.sleep_enabled ? "true" : "false",
@@ -1793,8 +1589,6 @@ static esp_err_t buzzer_config_post_handler(httpd_req_t *req)
     if (j) cfg.low_battery_enabled = cJSON_IsTrue(j);
     j = cJSON_GetObjectItem(root, "ota");
     if (j) cfg.ota_enabled = cJSON_IsTrue(j);
-    j = cJSON_GetObjectItem(root, "countdown");
-    if (j) cfg.countdown_enabled = cJSON_IsTrue(j);
     j = cJSON_GetObjectItem(root, "display_error");
     if (j) cfg.display_error_enabled = cJSON_IsTrue(j);
     j = cJSON_GetObjectItem(root, "content");
@@ -2149,10 +1943,8 @@ static esp_err_t sensor_config_get_handler(httpd_req_t *req)
 
     char buf[160];
     snprintf(buf, sizeof(buf),
-             "{\"enabled\":%s,\"show_on_clock\":%s,"
-             "\"show_on_weather\":%s,\"show_on_calendar\":%s}",
+             "{\"enabled\":%s,\"show_on_weather\":%s,\"show_on_calendar\":%s}",
              cfg.enabled ? "true" : "false",
-             cfg.show_on_clock ? "true" : "false",
              cfg.show_on_weather ? "true" : "false",
              cfg.show_on_calendar ? "true" : "false");
     httpd_resp_set_type(req, "application/json");
@@ -2179,8 +1971,6 @@ static esp_err_t sensor_config_post_handler(httpd_req_t *req)
 
     cJSON *j = cJSON_GetObjectItem(root, "enabled");
     if (j) cfg.enabled = cJSON_IsTrue(j);
-    j = cJSON_GetObjectItem(root, "show_on_clock");
-    if (j) cfg.show_on_clock = cJSON_IsTrue(j);
     j = cJSON_GetObjectItem(root, "show_on_weather");
     if (j) cfg.show_on_weather = cJSON_IsTrue(j);
     j = cJSON_GetObjectItem(root, "show_on_calendar");
@@ -2199,9 +1989,7 @@ static esp_err_t sensor_config_post_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* countdown handlers moved to http_features.c */
-
-/* 鈹€鈹€ session open hook (reset inactivity timer) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
+/* ── session open hook (reset inactivity timer) ────────────────────── */
 
 
 /* 鈹€鈹€ server start 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ */
@@ -2476,10 +2264,8 @@ esp_err_t http_app_start(const http_app_config_t *cfg)
         { "/gallery",       HTTP_GET,  gallery_page_get_handler,   NULL },
         { "/weather",       HTTP_GET,  weather_page_get_handler,   NULL },
         { "/news",          HTTP_GET,  news_page_get_handler,      NULL },
-        { "/clock",         HTTP_GET,  clock_page_get_handler,     NULL },
         { "/calendar",      HTTP_GET,  calendar_page_get_handler,  NULL },
         { "/message",       HTTP_GET,  message_page_get_handler,   NULL },
-        { "/codex",         HTTP_GET,  codex_page_get_handler,     NULL },
         { "/favicon.ico",   HTTP_GET,  favicon_get_handler,        NULL },
         { "/miaooaim-mark.png", HTTP_GET, miaooaim_mark_png_get_handler, NULL },
         { "/status",        HTTP_GET,  status_get_handler,         NULL },
@@ -2501,7 +2287,7 @@ esp_err_t http_app_start(const http_app_config_t *cfg)
         { "/wifi_forget",   HTTP_POST, wifi_forget_post_handler,   NULL },
         { "/panel_config",  HTTP_GET,  panel_config_get_handler,   NULL },
         { "/panel_config",  HTTP_POST, panel_config_post_handler,  NULL },
-        /* slideshow, weather, clock, msg config (http_app.c) */
+        /* slideshow, weather, msg config (http_app.c) */
         { "/slideshow",     HTTP_GET,  slideshow_get_handler,      NULL },
         { "/slideshow",     HTTP_POST, slideshow_post_handler,     NULL },
         { "/weather_config", HTTP_GET,  weather_config_get_handler, NULL },
@@ -2510,12 +2296,6 @@ esp_err_t http_app_start(const http_app_config_t *cfg)
         { "/news_config",    HTTP_GET,  news_config_get_handler,    NULL },
         { "/news_config",    HTTP_POST, news_config_post_handler,   NULL },
         { "/news_show",      HTTP_POST, news_show_post_handler,     NULL },
-        { "/codex_quota_config", HTTP_GET,  codex_quota_config_get_handler, NULL },
-        { "/codex_quota_config", HTTP_POST, codex_quota_config_post_handler,NULL },
-        { "/codex_quota_show",   HTTP_POST, codex_quota_show_post_handler,  NULL },
-        { "/clock_config",   HTTP_GET,  clock_config_get_handler,   NULL },
-        { "/clock_config",   HTTP_POST, clock_config_post_handler,  NULL },
-        { "/clock_show",     HTTP_POST, clock_show_post_handler,    NULL },
         { "/msg_config",     HTTP_GET,  msg_config_get_handler,     NULL },
         { "/msg_config",     HTTP_POST, msg_config_post_handler,    NULL },
         { "/msg_show",       HTTP_POST, msg_show_post_handler,      NULL },
@@ -2534,18 +2314,6 @@ esp_err_t http_app_start(const http_app_config_t *cfg)
         { "/canvas_image_delete", HTTP_POST, canvas_image_delete_post, NULL },
         /* features (http_features.c) */
         { "/calendar_show",  HTTP_POST, feat_calendar_show_post,     NULL },
-        { "/timetable",      HTTP_GET,  feat_timetable_ui_get,       NULL },
-        { "/timetable.json", HTTP_GET,  feat_timetable_json_get,     NULL },
-        { "/timetable",      HTTP_POST, feat_timetable_post,         NULL },
-        { "/timetable_show", HTTP_POST, feat_timetable_show_post,    NULL },
-        { "/todo",           HTTP_GET,  feat_todo_ui_get,            NULL },
-        { "/todo.json",      HTTP_GET,  feat_todo_json_get,          NULL },
-        { "/todo",           HTTP_POST, feat_todo_post,              NULL },
-        { "/todo_show",      HTTP_POST, feat_todo_show_post,         NULL },
-        { "/countdown",      HTTP_GET,  feat_countdown_ui_get,       NULL },
-        { "/countdown_config", HTTP_GET,  feat_countdown_config_get,  NULL },
-        { "/countdown_config", HTTP_POST, feat_countdown_config_post, NULL },
-        { "/countdown_show", HTTP_POST, feat_countdown_show_post,    NULL },
         /* system */
         { "/version",       HTTP_GET,  version_get_handler,        NULL },
         { "/epd_test",      HTTP_POST, epd_test_post_handler,      NULL },

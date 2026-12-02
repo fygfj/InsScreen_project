@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
@@ -100,7 +99,7 @@ static esp_err_t sd_card_ensure_vfs_locked(void)
         .fat_drive = drv,
         .max_files = 3,
     };
-    err = esp_vfs_fat_register(&conf, &s_fs);
+    err = esp_vfs_fat_register_cfg(&conf, &s_fs);
     if (err != ESP_OK)
         return err;
 
@@ -211,10 +210,12 @@ static void sd_card_update_fs_info_locked(sd_card_status_t *st)
         return;
     }
 
-    struct statvfs vfs;
-    if (statvfs(SD_CARD_MOUNT_POINT, &vfs) == 0) {
-        st->total_bytes = (uint64_t)vfs.f_frsize * (uint64_t)vfs.f_blocks;
-        st->free_bytes = (uint64_t)vfs.f_frsize * (uint64_t)vfs.f_bfree;
+    /* ESP-IDF newlib has no POSIX statvfs(); use the FATFS VFS helper instead. */
+    uint64_t total_bytes = 0;
+    uint64_t free_bytes = 0;
+    if (esp_vfs_fat_info(SD_CARD_MOUNT_POINT, &total_bytes, &free_bytes) == ESP_OK) {
+        st->total_bytes = total_bytes;
+        st->free_bytes = free_bytes;
     }
 }
 

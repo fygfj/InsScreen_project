@@ -15,7 +15,6 @@
 #include "esp_random.h"
 #include "esp_heap_caps.h"
 
-#include "clock_display.h"
 #include "buzzer.h"
 #include "display_policy.h"
 #include "epd.h"
@@ -180,11 +179,17 @@ static esp_err_t gallery_ensure_sd_available(sd_card_status_t *status)
 static esp_err_t gallery_copy_file(const char *src_path, const char *dst_path, size_t *out_bytes)
 {
     FILE *src = fopen(src_path, "rb");
-    if (!src)
+    if (!src) {
+        ESP_LOGW(TAG, "SD backup: open src failed: %s (errno=%d)", src_path, errno);
         return ESP_ERR_NOT_FOUND;
+    }
 
     FILE *dst = fopen(dst_path, "wb");
     if (!dst) {
+        /* errno 在这里非常关键：EROFS=只读/写保护，EACCES=权限，
+         * ENOENT=目录不存在，ENOSPC=空间不足，EMFILE=打开文件数超限。 */
+        ESP_LOGW(TAG, "SD backup: open dst failed: %s (errno=%d %s)",
+                 dst_path, errno, strerror(errno));
         fclose(src);
         return ESP_FAIL;
     }
@@ -203,6 +208,8 @@ static esp_err_t gallery_copy_file(const char *src_path, const char *dst_path, s
         size_t r = fread(buf, 1, 2048, src);
         if (r > 0) {
             if (fwrite(buf, 1, r, dst) != r) {
+                ESP_LOGW(TAG, "SD backup: write failed at %u bytes (errno=%d %s)",
+                         (unsigned)total, errno, strerror(errno));
                 err = ESP_FAIL;
                 break;
             }
@@ -772,7 +779,6 @@ esp_err_t gallery_delete_post_handler(httpd_req_t *req)
     if (epd_is_ready())
         (void)epd_clear_screen();
     display_policy_set_manual_screen_active(false);
-    clock_display_notify_home_changed();
 
     char msg[96];
     snprintf(msg, sizeof(msg), "已删除：upload.jpg=%s，image.bin=%s；并已清屏",

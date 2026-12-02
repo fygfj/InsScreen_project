@@ -27,7 +27,6 @@ typedef struct {
     bool notify_enabled;
     bool low_battery_enabled;
     bool ota_enabled;
-    bool countdown_enabled;
     bool display_error_enabled;
     bool content_enabled;
     bool sleep_enabled;
@@ -39,7 +38,6 @@ typedef enum {
     BUZZER_EVENT_NOTIFY,
     BUZZER_EVENT_LOW_BATTERY,
     BUZZER_EVENT_OTA,
-    BUZZER_EVENT_COUNTDOWN,
     BUZZER_EVENT_DISPLAY_ERROR,
     BUZZER_EVENT_CONTENT,
     BUZZER_EVENT_SLEEP,

@@ -114,20 +114,10 @@ extern const uint8_t weather_html_start[]   asm("_binary_weather_html_start");
 extern const uint8_t weather_html_end[]     asm("_binary_weather_html_end");
 extern const uint8_t news_html_start[]      asm("_binary_news_html_start");
 extern const uint8_t news_html_end[]        asm("_binary_news_html_end");
-extern const uint8_t clock_html_start[]     asm("_binary_clock_html_start");
-extern const uint8_t clock_html_end[]       asm("_binary_clock_html_end");
 extern const uint8_t calendar_html_start[]  asm("_binary_calendar_html_start");
 extern const uint8_t calendar_html_end[]    asm("_binary_calendar_html_end");
 extern const uint8_t message_html_start[]   asm("_binary_message_html_start");
 extern const uint8_t message_html_end[]     asm("_binary_message_html_end");
-extern const uint8_t codex_html_start[]     asm("_binary_codex_html_start");
-extern const uint8_t codex_html_end[]       asm("_binary_codex_html_end");
-extern const uint8_t timetable_html_start[] asm("_binary_timetable_html_start");
-extern const uint8_t timetable_html_end[]   asm("_binary_timetable_html_end");
-extern const uint8_t todo_html_start[]      asm("_binary_todo_html_start");
-extern const uint8_t todo_html_end[]        asm("_binary_todo_html_end");
-extern const uint8_t countdown_html_start[] asm("_binary_countdown_html_start");
-extern const uint8_t countdown_html_end[]   asm("_binary_countdown_html_end");
 extern const uint8_t miaooaim_mark_png_start[] asm("_binary_miaooaim_mark_png_start");
 extern const uint8_t miaooaim_mark_png_end[]   asm("_binary_miaooaim_mark_png_end");
 
@@ -161,18 +151,7 @@ esp_err_t canvas_image_upload_post(httpd_req_t *req);
 esp_err_t canvas_image_delete_post(httpd_req_t *req);
 
 /* ── feature handlers (http_features.c) ── */
-esp_err_t feat_timetable_ui_get(httpd_req_t *req);
-esp_err_t feat_timetable_json_get(httpd_req_t *req);
-esp_err_t feat_timetable_post(httpd_req_t *req);
-esp_err_t feat_timetable_show_post(httpd_req_t *req);
-esp_err_t feat_todo_ui_get(httpd_req_t *req);
-esp_err_t feat_todo_json_get(httpd_req_t *req);
-esp_err_t feat_todo_post(httpd_req_t *req);
-esp_err_t feat_todo_show_post(httpd_req_t *req);
-esp_err_t feat_countdown_ui_get(httpd_req_t *req);
-esp_err_t feat_countdown_config_get(httpd_req_t *req);
-esp_err_t feat_countdown_config_post(httpd_req_t *req);
-esp_err_t feat_countdown_show_post(httpd_req_t *req);
+esp_err_t feat_calendar_show_post(httpd_req_t *req);
 esp_err_t feat_calendar_show_post(httpd_req_t *req);
 
 /* music handlers (http_music.c) */

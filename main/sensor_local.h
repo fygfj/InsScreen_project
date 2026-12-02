@@ -16,7 +16,6 @@ extern "C" {
 
 typedef struct {
     bool enabled;
-    bool show_on_clock;
     bool show_on_weather;
     bool show_on_calendar;
 } sensor_local_config_t;

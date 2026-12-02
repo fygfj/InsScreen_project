@@ -275,6 +275,33 @@ static void stop_reconnect_timer(void)
 
 /* ── Event handler ────────────────────────────────────────────── */
 
+/** 把 ESP-IDF 的 wifi_reason_t 翻成可读名字，连不上时直接看日志定位。 */
+static const char *wifi_reason_name(uint8_t reason)
+{
+    switch (reason) {
+    case WIFI_REASON_AUTH_EXPIRE:            return "AUTH_EXPIRE";
+    case WIFI_REASON_AUTH_LEAVE:             return "AUTH_LEAVE";
+    case WIFI_REASON_ASSOC_EXPIRE:           return "ASSOC_EXPIRE";
+    case WIFI_REASON_NOT_AUTHED:             return "NOT_AUTHED";
+    case WIFI_REASON_NOT_ASSOCED:            return "NOT_ASSOCED";
+    case WIFI_REASON_ASSOC_LEAVE:            return "ASSOC_LEAVE";
+    case WIFI_REASON_ASSOC_NOT_AUTHED:       return "ASSOC_NOT_AUTHED";
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: return "4WAY_HANDSHAKE_TIMEOUT(usually wrong password)";
+    case WIFI_REASON_NO_AP_FOUND:            return "NO_AP_FOUND(weak signal or 5GHz-only)";
+    case WIFI_REASON_AUTH_FAIL:              return "AUTH_FAIL(rejected by AP)";
+    case WIFI_REASON_ASSOC_FAIL:             return "ASSOC_FAIL";
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:      return "HANDSHAKE_TIMEOUT";
+    case WIFI_REASON_CONNECTION_FAIL:        return "CONNECTION_FAIL";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+        return "NO_AP_FOUND_W_COMPATIBLE_SECURITY(encryption incompatible)";
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        return "NO_AP_FOUND_IN_AUTHMODE_THRESHOLD(AP weaker than threshold)";
+    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD:
+        return "NO_AP_FOUND_IN_RSSI_THRESHOLD(signal too weak)";
+    default:                                 return "UNKNOWN";
+    }
+}
+
 static void wifi_event_handler(void *arg, esp_event_base_t base,
                                int32_t id, void *data)
 {
@@ -285,6 +312,17 @@ static void wifi_event_handler(void *arg, esp_event_base_t base,
             xEventGroupSetBits(s_event_group, BIT_STA_STARTED);
             break;
         case WIFI_EVENT_STA_DISCONNECTED:
+        {
+            /* 断连原因是排查 WiFi 连不上的第一手信息，必须打出来：
+             * 15=4WAY 握手超时（多为密码错）、201=找不到 AP（信号/信道）、
+             * 202=认证被拒、203=关联失败、204=握手超时、205=连接失败。 */
+            const wifi_event_sta_disconnected_t *disc =
+                (const wifi_event_sta_disconnected_t *)data;
+            ESP_LOGW(TAG, "STA disconnected: reason=%u (%s) rssi=%d",
+                     (unsigned)disc->reason,
+                     wifi_reason_name(disc->reason),
+                     (int)disc->rssi);
+
             portENTER_CRITICAL(&s_sta_mux);
             s_sta_connected = false;
             s_sta_ip[0] = '\0';
@@ -305,6 +343,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base,
                 start_reconnect_timer();
             }
             break;
+        }
         case WIFI_EVENT_AP_STACONNECTED:
             ESP_LOGI(TAG, "A station joined the AP");
             break;
@@ -358,6 +397,36 @@ static esp_err_t validate_sta_credentials(const char *ssid, const char *pass)
     return ESP_OK;
 }
 
+/* 连接失败时打印目标 AP 的真实加密方式。reason=211 表示"AP 低于认证阈值"，
+ * 但把阈值放宽到 OPEN 后仍然报 211，就必须看 AP 实际广播的 authmode 才能定位。
+ * 取值：0=OPEN 1=WEP 2=WPA 3=WPA2 4=WPA/WPA2 混合 5=WPA2企业
+ *       6=WPA3 7=WPA2/WPA3 混合 8=WAPI 9=WPA3企业 */
+static void log_target_ap_info(const char *ssid)
+{
+    uint16_t n = 0;
+    if (esp_wifi_scan_start(NULL, true) != ESP_OK)
+        return;
+    esp_wifi_scan_get_ap_num(&n);
+    if (n == 0)
+        return;
+
+    wifi_ap_record_t *recs = calloc(n, sizeof(*recs));
+    if (!recs)
+        return;
+
+    uint16_t got = n;
+    if (esp_wifi_scan_get_ap_records(&got, recs) == ESP_OK) {
+        for (int i = 0; i < got; i++) {
+            if (strcmp((char *)recs[i].ssid, ssid) == 0) {
+                ESP_LOGW(TAG, "target AP \"%s\": authmode=%d rssi=%d ch=%d",
+                         ssid, (int)recs[i].authmode,
+                         (int)recs[i].rssi, (int)recs[i].primary);
+            }
+        }
+    }
+    free(recs);
+}
+
 static bool try_sta_connect(const char *ssid, const char *pass)
 {
     if (validate_sta_credentials(ssid, pass) != ESP_OK) {
@@ -381,7 +450,15 @@ static bool try_sta_connect(const char *ssid, const char *pass)
     wifi_config_t sta_cfg = {0};
     strlcpy((char *)sta_cfg.sta.ssid, ssid, sizeof(sta_cfg.sta.ssid));
     strlcpy((char *)sta_cfg.sta.password, pass, sizeof(sta_cfg.sta.password));
-    sta_cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    /* threshold 是连接时的"候选 AP 过滤门槛"，有两个字段，必须一起设：
+     *   rssi     —— 只接受信号 >= 该值的 AP。结构体用 {0} 初始化时这里是 0，
+     *               而 RSSI 全是负数（-47 之类），于是所有 AP 被过滤光，
+     *               报 reason=211 "NO_AP_FOUND_IN_AUTHMODE_THRESHOLD"，
+     *               看起来像加密不兼容，实际是信号门槛卡死。
+     *   authmode —— 最低加密等级，设 WPA2 会挡掉 WPA/WPA2 混合的老路由器。
+     * 两个都放开：-127 表示不限信号，OPEN 表示不限加密等级。 */
+    sta_cfg.sta.threshold.rssi = -127;
+    sta_cfg.sta.threshold.authmode = WIFI_AUTH_OPEN;
     sta_cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &sta_cfg);
     if (err != ESP_OK) {
@@ -415,6 +492,7 @@ static bool try_sta_connect(const char *ssid, const char *pass)
     }
 
     ESP_LOGW(TAG, "STA failed to connect to \"%s\", staying in AP mode", ssid);
+    log_target_ap_info(ssid);
     s_sta_connecting = false;
     esp_wifi_disconnect();
     s_mode = s_ap_netif ? WIFI_MGR_MODE_AP : WIFI_MGR_MODE_NONE;

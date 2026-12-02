@@ -28,7 +28,7 @@
 #include "time_sync.h"
 #include "display_policy.h"
 #include "display_mode.h"
-#include "clock_display.h"
+#include "calendar_display.h"
 #include "power_mgr.h"
 #include "ui_theme.h"
 #include "weather_icons_qw.h"
@@ -169,7 +169,6 @@ static bool weather_try_notify_from_fresh_cache(const weather_config_t *cfg)
     xSemaphoreGive(s_fetch_mutex);
     if (fresh) {
         ESP_LOGI(TAG, "Embedded weather uses fresh cache, skip HTTPS");
-        clock_display_notify_weather_data();
     }
     return fresh;
 }
@@ -339,10 +338,11 @@ static void log_tls_heap_state(const char *label)
              (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 }
 
+/* 嵌入式天气摘要原本只服务于时钟页；时钟显示模式已从固件移除，
+ * 这里恒为 false，天气只在天气页或带天气摘要的日历样式下按需拉取。 */
 static bool weather_embedded_target_active(void)
 {
-    return display_mode_active() == DISPLAY_MODE_CLOCK &&
-           display_policy_clock_may_auto_refresh();
+    return false;
 }
 
 /* weather icons (24x24 bitmaps, 72 bytes each) */
@@ -2173,7 +2173,6 @@ static esp_err_t weather_fetch_and_display_impl(bool force_fullscreen,
     }
 
     esp_err_t ret = ESP_OK;
-    bool notify_clock = false;
     wifi_ps_type_t old_wifi_ps = WIFI_PS_MIN_MODEM;
     bool wifi_ps_changed = false;
 
@@ -2262,15 +2261,11 @@ static esp_err_t weather_fetch_and_display_impl(bool force_fullscreen,
             render_weather(epoch);
         if (force_fullscreen && display_policy_epoch_is_current(epoch))
             display_policy_set_manual_screen_active(true);
-    } else {
-        notify_clock = true;
     }
 
 out:
     weather_wifi_net_boost_end(old_wifi_ps, wifi_ps_changed);
     xSemaphoreGive(s_fetch_mutex);
-    if (ret == ESP_OK && notify_clock)
-        clock_display_notify_weather_data();
     return ret;
 }
 
@@ -2438,8 +2433,8 @@ void weather_notify_slideshow_stopped(void)
 {
     if (!s_event)
         return;
-    clock_config_t cc;
-    if (clock_display_get_config(&cc) != ESP_OK || !cc.show_weather)
+    /* 轮播停止后会回落到日历；只有带天气摘要的日历样式才需要补一次天气。 */
+    if (!calendar_display_style_uses_weather())
         return;
     if (!weather_embedded_target_active())
         return;

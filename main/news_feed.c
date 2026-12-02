@@ -384,7 +384,13 @@ static char *news_http_get(const char *url)
         return NULL;
     }
 
-    ESP_LOGI(TAG, "HTTP GET OK (%d bytes)", rb.len);
+    /* 正常新闻数据有几十 KB；只有几十 ~ 一百多字节时几乎都是接口返回的
+     * 错误 JSON（KEY 无效 / 无权限 / 次数用尽等），把内容打出来便于定位。 */
+    if (rb.len < 400) {
+        ESP_LOGW(TAG, "HTTP 200 but tiny body (%d bytes): %.200s", rb.len, rb.buf);
+    } else {
+        ESP_LOGI(TAG, "HTTP GET OK (%d bytes)", rb.len);
+    }
     return rb.buf;
 }
 

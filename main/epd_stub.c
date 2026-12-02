@@ -42,13 +42,22 @@
 #define EPD_SPI_HZ        (2 * 1000 * 1000)
 #define EPD_SPI_MAX_TX    16384
 #define EPD_FILL_CHUNK    4096
-#define EPD_BUSY_TIMEOUT_MS  60000
+/* 面板刚上电/复位后 BUSY 可能一直停在低电平，等不到"空闲"电平。
+ * 原来这里给到 60s，一旦 NVS 里的 busy_idle 与实物相反（例如把 4.2" 屏
+ * 设成 idle=1），初始化会死等 60s×2，整机看起来像启动失败。
+ * 3s 足够覆盖正常的复位完成时间，超时后继续初始化即可。 */
+#define EPD_BUSY_TIMEOUT_MS  3000
 #define EPD_BUSY_UPDATE_TIMEOUT_MS  12000
 #define EPD_ATC29_BUSY_TIMEOUT_MS  2500
 #define EPD_ATC29_SAFE_REFRESH_MS  12000
 #define HINK29_REFRESH_MS          15000
 #define EPD_BUSY_FALLBACK_REFRESH_MS  14000
 #define EPD_BUSY_TIMEOUT_FALLBACK_THRESHOLD  1
+/* SSD1683 4.2" 全屏刷新的实际耗时约 2~4s。这块屏的 BUSY 引脚读数不可靠
+ * （有时恒低、有时恒高），单靠它判断完成会把全刷误判成 810ms 结束，
+ * 后续的重新初始化/断电会打断正在进行的刷新，表现为花屏、残影、显示不全。
+ * 这里给该系列一个下限等待，BUSY 只作为日志参考。 */
+#define EPD_SSD1683_FULL_REFRESH_MS   3500
 #define HINK29_LOGICAL_W 128
 #define HINK29_LOGICAL_H 296
 #define EPD_REPAIR_MAX_CYCLES      8
@@ -878,22 +887,15 @@ static uint32_t ref_ssd1683_update_once(uint8_t ctrl2, const char *label)
     delay_ms(2);
     epd_cmd(0x20);
 
-    TickType_t t0 = xTaskGetTickCount();
-    bool busy_ok = epd_wait_ready(true);
-    uint32_t elapsed_ms = pdTICKS_TO_MS(xTaskGetTickCount() - t0);
-
-    if (!busy_ok) {
-        ESP_LOGW(TAG, "SSD1683 %s BUSY invalid after %u ms, using fixed wait fallback",
-                 label, (unsigned)elapsed_ms);
-    } else if (elapsed_ms < 100) {
-        ESP_LOGW(TAG, "SSD1683 %s BUSY only %u ms, waiting 2s safety",
-                 label, (unsigned)elapsed_ms);
-        delay_ms(2000);
-    } else {
-        delay_ms(200);
-    }
-    ESP_LOGI(TAG, "SSD1683 %s done in %u ms", label, (unsigned)elapsed_ms);
-    return elapsed_ms;
+    /* 这块 4.2" SSD1683 的 BUSY 引脚读数不可靠：有时恒低、有时恒高，
+     * 用它判断"刷新完成"会把 2~4s 的全刷误判成八百毫秒就结束，
+     * 紧接着的重新初始化/断电会打断刷新，表现为花屏、残影、显示不全。
+     * 因此这里不依赖 BUSY，直接按面板实际刷新时长固定等待。 */
+    int busy_level = gpio_get_level(PIN_EPD_BUSY);
+    delay_ms(EPD_SSD1683_FULL_REFRESH_MS);
+    ESP_LOGI(TAG, "SSD1683 %s done: fixed %u ms wait (BUSY pin=%d, not used for timing)",
+             label, (unsigned)EPD_SSD1683_FULL_REFRESH_MS, busy_level);
+    return EPD_SSD1683_FULL_REFRESH_MS;
 }
 
 static uint32_t ref_ssd1683_update(uint8_t ctrl2, const char *label)
@@ -1845,10 +1847,13 @@ static void ref_ssd1683_init(void)
 {
     const epd_panel_desc_t *d = panel_desc();
     epd_hw_reset_waveshare_v2();
-    epd_wait_ready(false);
+    /* BUSY 引脚在这块 4.2" SSD1683 上恒为低电平，读不到忙闲状态，
+     * epd_wait_ready() 只会空等超时（idle=1 时每次 3s，init 共 3 次）。
+     * 用固定复位/软复位延时代替，既保证时序又不用等 9 秒。 */
+    delay_ms(50);
 
     epd_cmd(0x12);
-    epd_wait_ready(false);
+    delay_ms(50);
 
     cmd1(0x74, 0x54);
     cmd1(0x7E, 0x3B);
@@ -1858,7 +1863,7 @@ static void ref_ssd1683_init(void)
     cmd1(0x3A, 0x2C);
     cmd1(0x3B, 0x0B);
     ref_ssd1683_apply_full_refresh_config();
-    epd_wait_ready(false);
+    delay_ms(10);
     ESP_LOGI(TAG, "%s init OK", d->name);
 }
 

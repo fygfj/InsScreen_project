@@ -28,6 +28,9 @@ static const char *TAG = "power";
 #define NVS_KEY_IDLE    "idle"
 #define NVS_KEY_MODE    "last_mode"
 #define NVS_KEY_MODE_V2 "last_mode_v2"
+/* v3：显示模式枚举裁剪（去掉时钟/课程表/待办/倒计时/额度）后的索引版本标记。
+ * 老固件存的是 9 模式索引，没有这个标记就按旧 -> 新映射表迁移一次。 */
+#define NVS_KEY_MODE_V3 "last_mode_v3"
 
 #define DEFAULT_INTERVAL_MIN   60
 #define DEFAULT_IDLE_TIMEOUT_S 120
@@ -380,17 +383,45 @@ void power_mgr_save_mode(int mode_index)
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_i32(h, NVS_KEY_MODE, (int32_t)mode_index);
     nvs_set_u8(h, NVS_KEY_MODE_V2, 1);
+    nvs_set_u8(h, NVS_KEY_MODE_V3, 1);
     nvs_commit(h);
     nvs_close(h);
+}
+
+/* 旧枚举（9 个模式）-> 新枚举（4 个模式）：
+ * 旧 0=clock 1=calendar 2=timetable 3=weather 4=slideshow
+ *    5=todo 6=countdown 7=codex 8=news
+ * 已被移除的模式统一回落到日历（纯本地计算，不依赖网络/SPIFFS/配置数据）。 */
+static int power_mgr_migrate_mode_index(int old_mode)
+{
+    switch (old_mode)
+    {
+    case 1: return DISPLAY_MODE_CALENDAR;  /* 旧 calendar */
+    case 3: return DISPLAY_MODE_WEATHER;
+    case 4: return DISPLAY_MODE_SLIDESHOW;
+    case 8: return DISPLAY_MODE_NEWS;
+    default: return DISPLAY_MODE_CALENDAR; /* clock / 课程表 / 待办 / 倒计时 / 额度 / 越界 */
+    }
 }
 
 int power_mgr_load_mode(void)
 {
     nvs_handle_t h;
     int32_t mode = 0;
-    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return DISPLAY_MODE_CALENDAR;
     nvs_get_i32(h, NVS_KEY_MODE, &mode);
+    uint8_t v3 = 0;
+    bool migrated = (nvs_get_u8(h, NVS_KEY_MODE_V3, &v3) == ESP_OK && v3 == 1);
     nvs_close(h);
+
+    if (!migrated)
+    {
+        int new_mode = power_mgr_migrate_mode_index((int)mode);
+        ESP_LOGI(TAG, "Display mode index migrated for trimmed enum: %d -> %d",
+                 (int)mode, new_mode);
+        power_mgr_save_mode(new_mode);
+        return new_mode;
+    }
     return (int)mode;
 }
 

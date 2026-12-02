@@ -2,18 +2,15 @@
 
 #include "esp_err.h"
 
-#define DISPLAY_MODE_MAX 12
+#define DISPLAY_MODE_MAX 8
 
-/* Keep in sync with app_main.c registration order. */
+/* Keep in sync with app_main.c registration order.
+ * 时钟 / 课程表 / 待办 / 倒计时 / 额度 已从固件移除，剩余模式从 0 重新编号，
+ * 旧设备 NVS 里保存的旧索引由 power_mgr 侧做一次性迁移。 */
 typedef enum {
-    DISPLAY_MODE_CLOCK = 0,
-    DISPLAY_MODE_CALENDAR,
-    DISPLAY_MODE_TIMETABLE,
+    DISPLAY_MODE_CALENDAR = 0,
     DISPLAY_MODE_WEATHER,
     DISPLAY_MODE_SLIDESHOW,
-    DISPLAY_MODE_TODO,
-    DISPLAY_MODE_COUNTDOWN,
-    DISPLAY_MODE_CODEX_QUOTA,
     DISPLAY_MODE_NEWS,
 } display_mode_index_t;
 

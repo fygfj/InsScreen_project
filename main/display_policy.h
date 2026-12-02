@@ -18,9 +18,8 @@ bool display_policy_boot_display_active(void);
 bool display_policy_slideshow_owns_display(void);
 
 /**
- * 时钟是否允许自动按分钟刷新（幻灯片开、或存在手动全屏内容时为否）。
+ * 日历是否允许在跨日时自动刷新（幻灯片开、或存在手动全屏内容时为否）。
  */
-bool display_policy_clock_may_auto_refresh(void);
 bool display_policy_calendar_may_midnight_refresh(void);
 
 /**

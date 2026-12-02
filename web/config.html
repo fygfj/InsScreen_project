@@ -1634,15 +1634,10 @@ body.config-page{
 .config-page .nav a[href="/gallery"]::before{content:"\1F501"}
 .config-page .nav a[href="/news"]::before{content:"\1F4F0"}
 .config-page .nav a[href="/weather"]::before{content:"\1F324"}
-.config-page .nav a[href="/clock"]::before{content:"\1F550"}
 .config-page .nav a[href="/calendar"]::before{content:"\1F5D3"}
-.config-page .nav a[href="/timetable"]::before{content:"\1F4C5"}
-.config-page .nav a[href="/todo"]::before{content:"\2705"}
-.config-page .nav a[href="/countdown"]::before{content:"\23F3"}
 .config-page .nav a[href="/message"]::before{content:"\1F4AC"}
 .config-page .nav a[href="/board"]::before{content:"\1F3A8"}
 .config-page .nav a[href="/music"]::before{content:"\1F3B5"}
-.config-page .nav a[href="/codex"]::before{content:"\1F4CA"}
 .config-page .nav a[href="/config"]::before{content:"\2699"}
 .config-page .nav .ni{width:18px;min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
 .config-page .nav a:hover,.config-page .nav a.active{color:var(--ac);border-color:var(--ac);background:var(--hv);transform:translateY(-1px);box-shadow:0 0 0 2px var(--ag)}
@@ -2144,15 +2139,10 @@ body .epd-credit{width:100%;max-width:100%!important;margin-left:auto!important;
       <a href="/gallery">轮播</a>
       <a href="/news">新闻</a>
       <a href="/weather">天气</a>
-      <a href="/clock">时钟</a>
       <a href="/calendar">日历</a>
-      <a href="/timetable">课程表</a>
-      <a href="/todo">待办</a>
-      <a href="/countdown">倒计时</a>
       <a href="/message">文字留言</a>
       <a href="/board">画布留言</a>
       <a href="/music">音乐</a>
-      <a href="/codex">额度</a>
       <a href="/config" class="active">设备配置</a>
     </nav>
 
@@ -2477,10 +2467,6 @@ body .epd-credit{width:100%;max-width:100%!important;margin-left:auto!important;
                 <span class="toggle"><input type="checkbox" id="bzOta"><span class="sl"></span></span>
               </label>
               <label class="switch-row">
-                <span><b>倒计时结束</b><span id="bzCountdownLabel">已开启</span></span>
-                <span class="toggle"><input type="checkbox" id="bzCountdown"><span class="sl"></span></span>
-              </label>
-              <label class="switch-row">
                 <span><b>显示异常提示</b><span id="bzDisplayErrorLabel">已开启</span></span>
                 <span class="toggle"><input type="checkbox" id="bzDisplayError"><span class="sl"></span></span>
               </label>
@@ -2538,10 +2524,6 @@ body .epd-credit{width:100%;max-width:100%!important;margin-left:auto!important;
               <span class="toggle"><input type="checkbox" id="senEnabled"><span class="sl"></span></span>
             </label>
             <div class="switch-list">
-              <label class="switch-row">
-                <span><b>显示到时钟页</b><span id="senClockLabel">已开启</span></span>
-                <span class="toggle"><input type="checkbox" id="senClock"><span class="sl"></span></span>
-              </label>
               <label class="switch-row">
                 <span><b>显示到天气页</b><span id="senWeatherLabel">已开启</span></span>
                 <span class="toggle"><input type="checkbox" id="senWeather"><span class="sl"></span></span>
@@ -3289,7 +3271,6 @@ function updateBuzzerLabels(){
   setBuzzerLabel('bzNotifyLabel',document.getElementById('bzNotify').checked);
   setBuzzerLabel('bzLowBatteryLabel',document.getElementById('bzLowBattery').checked,'≤15% 时按键快响 5 下');
   setBuzzerLabel('bzOtaLabel',document.getElementById('bzOta').checked);
-  setBuzzerLabel('bzCountdownLabel',document.getElementById('bzCountdown').checked);
   setBuzzerLabel('bzDisplayErrorLabel',document.getElementById('bzDisplayError').checked);
   setBuzzerLabel('bzContentLabel',document.getElementById('bzContent').checked);
   setBuzzerLabel('bzSleepLabel',document.getElementById('bzSleep').checked);
@@ -3304,7 +3285,6 @@ async function loadBuzzer(){
     document.getElementById('bzNotify').checked=!!j.notify;
     document.getElementById('bzLowBattery').checked=!!j.low_battery;
     document.getElementById('bzOta').checked=!!j.ota;
-    document.getElementById('bzCountdown').checked=!!j.countdown;
     document.getElementById('bzDisplayError').checked=!!j.display_error;
     document.getElementById('bzContent').checked=!!j.content;
     document.getElementById('bzSleep').checked=!!j.sleep;
@@ -3324,7 +3304,6 @@ async function saveBuzzer(){
     notify:document.getElementById('bzNotify').checked,
     low_battery:document.getElementById('bzLowBattery').checked,
     ota:document.getElementById('bzOta').checked,
-    countdown:document.getElementById('bzCountdown').checked,
     display_error:document.getElementById('bzDisplayError').checked,
     content:document.getElementById('bzContent').checked,
     sleep:document.getElementById('bzSleep').checked
@@ -3358,7 +3337,7 @@ async function testBuzzer(){
   var num=document.getElementById('bzVolumeNum');
   if(range) range.addEventListener('input',function(e){setBuzzerVolume(e.target.value);});
   if(num) num.addEventListener('input',function(e){setBuzzerVolume(e.target.value);});
-  ['bzEnabled','bzStartup','bzKey','bzNotify','bzLowBattery','bzOta','bzCountdown','bzDisplayError','bzContent','bzSleep'].forEach(function(id){
+  ['bzEnabled','bzStartup','bzKey','bzNotify','bzLowBattery','bzOta','bzDisplayError','bzContent','bzSleep'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.addEventListener('change',updateBuzzerLabels);
   });
@@ -3425,7 +3404,6 @@ function setSensorLabel(id,on){
 }
 function updateSensorLabels(){
   setSensorLabel('senEnabledLabel',document.getElementById('senEnabled').checked);
-  setSensorLabel('senClockLabel',document.getElementById('senClock').checked);
   setSensorLabel('senWeatherLabel',document.getElementById('senWeather').checked);
   setSensorLabel('senCalendarLabel',document.getElementById('senCalendar').checked);
 }
@@ -3461,7 +3439,6 @@ async function loadSensorConfig(){
   try{
     const r=await fetch('/sensor_config',epdFetchOpts());const j=await r.json();
     document.getElementById('senEnabled').checked=!!j.enabled;
-    document.getElementById('senClock').checked=!!j.show_on_clock;
     document.getElementById('senWeather').checked=!!j.show_on_weather;
     document.getElementById('senCalendar').checked=!!j.show_on_calendar;
     updateSensorLabels();
@@ -3476,7 +3453,6 @@ async function loadSensorStatus(){
 async function saveSensorConfig(){
   const cfg={
     enabled:document.getElementById('senEnabled').checked,
-    show_on_clock:document.getElementById('senClock').checked,
     show_on_weather:document.getElementById('senWeather').checked,
     show_on_calendar:document.getElementById('senCalendar').checked
   };
@@ -3497,7 +3473,7 @@ async function readSensorNow(){
   }catch(e){senLog('读取失败: '+e,'bad');}
 }
 (function(){
-  ['senEnabled','senClock','senWeather','senCalendar'].forEach(function(id){
+  ['senEnabled','senWeather','senCalendar'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.addEventListener('change',updateSensorLabels);
   });
@@ -3506,8 +3482,8 @@ async function readSensorNow(){
 function bkLog(s,cls){var el=document.getElementById('bkLog');el.className='log'+(cls?' '+cls:'');el.textContent=s;}
 
 async function collectBackupConfig(){
-  var endpoints=['/weather_config','/news_config','/codex_quota_config','/clock_config','/msg_config','/slideshow','/timetable.json','/todo.json','/countdown_config','/power_config','/buzzer_config','/sensor_config'];
-  var names=['weather','news','codex_quota','clock','message','slideshow','timetable','todo','countdown','power','buzzer','sensor'];
+  var endpoints=['/weather_config','/news_config','/msg_config','/slideshow','/power_config','/buzzer_config','/sensor_config'];
+  var names=['weather','news','message','slideshow','power','buzzer','sensor'];
   var backup={_version:1,_date:new Date().toISOString()};
   for(var i=0;i<endpoints.length;i++){
     try{var r=await fetch(endpoints[i],epdFetchOpts({}));backup[names[i]]=await r.json();}catch(e){backup[names[i]]=null;}
@@ -3517,8 +3493,8 @@ async function collectBackupConfig(){
 
 async function applyBackupConfig(backup){
   if(!backup||!backup._version)throw new Error('文件格式无效，请使用导出的备份文件');
-  var map={weather:'/weather_config',news:'/news_config',codex_quota:'/codex_quota_config',clock:'/clock_config',message:'/msg_config',slideshow:'/slideshow',
-    timetable:'/timetable',todo:'/todo',countdown:'/countdown_config',power:'/power_config',buzzer:'/buzzer_config',sensor:'/sensor_config'};
+  var map={weather:'/weather_config',news:'/news_config',message:'/msg_config',slideshow:'/slideshow',
+    power:'/power_config',buzzer:'/buzzer_config',sensor:'/sensor_config'};
   var ok=0,fail=0;
   for(var key in map){
     if(!backup[key])continue;

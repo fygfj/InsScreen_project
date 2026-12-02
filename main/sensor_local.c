@@ -12,7 +12,6 @@
 
 #define SENSOR_NVS_NS           "sensor"
 #define SENSOR_NVS_KEY_ENABLED  "en"
-#define SENSOR_NVS_KEY_CLOCK    "clock"
 #define SENSOR_NVS_KEY_WEATHER  "weather"
 #define SENSOR_NVS_KEY_CALENDAR "calendar"
 
@@ -24,7 +23,6 @@ static atomic_bool s_initialized;
 
 static sensor_local_config_t s_cfg = {
     .enabled = true,
-    .show_on_clock = true,
     .show_on_weather = true,
     .show_on_calendar = false,
 };
@@ -52,7 +50,6 @@ static sensor_local_config_t sensor_validate_config(const sensor_local_config_t 
 {
     sensor_local_config_t out = {
         .enabled = true,
-        .show_on_clock = true,
         .show_on_weather = true,
         .show_on_calendar = false,
     };
@@ -81,8 +78,6 @@ static esp_err_t sensor_save_config_locked(const sensor_local_config_t *cfg)
 
     err = nvs_set_u8(h, SENSOR_NVS_KEY_ENABLED, cfg->enabled ? 1 : 0);
     if (err == ESP_OK)
-        err = nvs_set_u8(h, SENSOR_NVS_KEY_CLOCK, cfg->show_on_clock ? 1 : 0);
-    if (err == ESP_OK)
         err = nvs_set_u8(h, SENSOR_NVS_KEY_WEATHER, cfg->show_on_weather ? 1 : 0);
     if (err == ESP_OK)
         err = nvs_set_u8(h, SENSOR_NVS_KEY_CALENDAR, cfg->show_on_calendar ? 1 : 0);
@@ -104,8 +99,6 @@ static void sensor_load_config_once(void)
         uint8_t v8 = 0;
         if (nvs_get_u8(h, SENSOR_NVS_KEY_ENABLED, &v8) == ESP_OK)
             cfg.enabled = (v8 != 0);
-        if (nvs_get_u8(h, SENSOR_NVS_KEY_CLOCK, &v8) == ESP_OK)
-            cfg.show_on_clock = (v8 != 0);
         if (nvs_get_u8(h, SENSOR_NVS_KEY_WEATHER, &v8) == ESP_OK)
             cfg.show_on_weather = (v8 != 0);
         if (nvs_get_u8(h, SENSOR_NVS_KEY_CALENDAR, &v8) == ESP_OK)
@@ -196,9 +189,8 @@ esp_err_t sensor_local_set_config(const sensor_local_config_t *cfg)
         return err;
     }
 
-    ESP_LOGI(TAG, "config updated: enabled=%d clock=%d weather=%d calendar=%d",
-             s_cfg.enabled, s_cfg.show_on_clock, s_cfg.show_on_weather,
-             s_cfg.show_on_calendar);
+    ESP_LOGI(TAG, "config updated: enabled=%d weather=%d calendar=%d",
+             s_cfg.enabled, s_cfg.show_on_weather, s_cfg.show_on_calendar);
     return ESP_OK;
 }
 
