@@ -209,6 +209,8 @@ typedef struct epd_panel_desc {
     uint16_t x_offset;
     bool mirror_v;
     bool has_yellow;
+    /** true = w/h 是逻辑（横屏）尺寸，写入面板前需要把帧缓存旋转 90° 转成原生竖屏 */
+    bool rot90;
 } epd_panel_desc_t;
 
 static void ssd1619_init_sequence(void);
@@ -288,7 +290,7 @@ static const epd_panel_desc_t s_specs[EPD_PANEL_COUNT] = {
     [EPD_PANEL_REF_SSD1683_42_LEGACY] = { 400, 300, true,  0, false, EPD_CMD_DATA_24_26_SSD16XX, "SSD1683 4.2\" BWR", ref_ssd1683_init, ref_ssd1683_refresh, ref_ssd1683_cursor_home },
     [EPD_PANEL_REF_SSD1683_42_BW]     = { 400, 300, false, 0, false, EPD_CMD_DATA_24_26_SSD16XX, "SSD1683 4.2\" BW", ref_ssd1683_init, ref_ssd1683_refresh, ref_ssd1683_cursor_home },
     [EPD_PANEL_FPC194_SSD1683_42_BWR] = { 400, 300, true,  0, false, EPD_CMD_DATA_24_26_SSD16XX, "FPC-194 4.2\" BWR SSD1683", fpc194_ssd1683_init, fpc194_ssd1683_refresh, fpc194_ssd1683_cursor_home },
-    [EPD_PANEL_UC8253_37_BW]          = { 240, 416, false, 1, false, EPD_CMD_DATA_UC8253,        "Good Display 3.7\" BW UC8253", uc8253_init, uc8253_refresh, cursor_none },
+    [EPD_PANEL_UC8253_37_BW]          = { 416, 240, false, 1, false, EPD_CMD_DATA_UC8253,        "Good Display 3.7\" BW UC8253 (landscape)", uc8253_init, uc8253_refresh, cursor_none, .rot90 = true },
 };
 
 static bool panel_valid(epd_panel_t panel)
@@ -1006,10 +1008,61 @@ static uint32_t ref_ssd1683_update(uint8_t ctrl2, const char *label)
  * 快刷依赖"前一帧"做差分：0x10 写旧帧、0x13 写新帧，配合 GC 波形，
  * 只翻转变化的像素，残影更少、耗时更短。
  * 没有前一帧（首次显示 / 刚切过面板 / 显式要求全刷）时退回 OTP 全刷。
+ *
+ * 方向：面板 RAM 是原生竖屏 240 列 × 416 行（每行 30 字节）。为了不让
+ * 240 宽的一屏挤字，这块面板在固件里统一按**横屏 416×240** 排版（w/h 见
+ * 面板表），写入面板前在 uc8253_to_native() 里做一次 90° 旋转。
  */
+#define UC8253_NATIVE_W 240
+#define UC8253_NATIVE_H 416
+/** 0 = 顺时针 90°（默认）；1 = 逆时针 90°。觉得字倒过来就改这里。 */
+#define UC8253_ROTATE_CCW 0
+
 static uint8_t *s_uc8253_prev;
 static size_t   s_uc8253_prev_size;
 static bool     s_uc8253_prev_valid;
+
+/** 旋转用的原生方向缓存（横屏帧 → 竖屏面板帧） */
+static uint8_t *s_uc8253_native;
+static size_t   s_uc8253_native_size;
+
+/** 逻辑帧（横屏 416×240）转置成面板原生帧（竖屏 240×416）。1=白，0=黑。 */
+static uint8_t *uc8253_to_native(const uint8_t *src, int pb)
+{
+    const int sw = epd_width();
+    const int sh = epd_height();
+    const int srb = sw / 8;
+    const int drb = UC8253_NATIVE_W / 8;
+
+    if ((size_t)pb < (size_t)drb * UC8253_NATIVE_H)
+        return NULL;
+    if (s_uc8253_native_size != (size_t)pb || !s_uc8253_native) {
+        free(s_uc8253_native);
+        s_uc8253_native = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_uc8253_native_size = s_uc8253_native ? (size_t)pb : 0;
+        if (!s_uc8253_native)
+            return NULL;
+    }
+
+    uint8_t *dst = s_uc8253_native;
+    memset(dst, 0xFF, (size_t)drb * UC8253_NATIVE_H);   /* 预填白，只描黑点 */
+    for (int y = 0; y < sh; y++) {
+        const uint8_t *srow = src + (size_t)y * srb;
+        for (int x = 0; x < sw; x++) {
+            if (srow[x >> 3] & (uint8_t)(0x80u >> (x & 7)))
+                continue;
+#if UC8253_ROTATE_CCW
+            const int nx = y;
+            const int ny = sw - 1 - x;
+#else
+            const int nx = sh - 1 - y;
+            const int ny = x;
+#endif
+            dst[(size_t)ny * drb + (nx >> 3)] &= (uint8_t)~(0x80u >> (nx & 7));
+        }
+    }
+    return dst;
+}
 
 static void uc8253_load_waveform(bool ghost_clear)
 {
@@ -1417,9 +1470,14 @@ static void panel_write_bw_red_data(const uint8_t *bw, const uint8_t *red, int p
             panel_write_plane(0x26, NULL, 0xFF, false, pb);
         }
         break;
-    case EPD_CMD_DATA_UC8253:
-        uc8253_write_frames(bw, pb);
+    case EPD_CMD_DATA_UC8253: {
+        const uint8_t *nat = uc8253_to_native(bw, pb);
+        if (nat)
+            uc8253_write_frames(nat, pb);
+        else
+            ESP_LOGE(TAG, "UC8253 rotate buffer alloc failed");
         break;
+    }
     case EPD_CMD_DATA_10_13:
         panel_write_plane(0x10, bw, 0xFF, false, pb);
         panel_write_plane(0x13, d->has_red ? red : bw, d->has_red ? 0x00 : 0xFF, false, pb);
@@ -1664,7 +1722,13 @@ static esp_err_t panel_write_bw_red_file(FILE *f, int pb, bool has_red_file,
             ret = ESP_FAIL;
             break;
         }
-        uc8253_write_frames(buf, pb);
+        const uint8_t *nat = uc8253_to_native(buf, pb);
+        if (!nat) {
+            free(buf);
+            ret = ESP_ERR_NO_MEM;
+            break;
+        }
+        uc8253_write_frames(nat, pb);
         free(buf);
         break;
     }
