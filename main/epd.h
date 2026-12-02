@@ -43,6 +43,8 @@ typedef enum {
     EPD_PANEL_REF_SSD1683_42_LEGACY  = 39, /* legacy saved id; uses the same full-refresh SSD1683 path */
     EPD_PANEL_REF_SSD1683_42_BW      = 40, /* 4.2" 400x300 BW, SSD1683; Good Display/GxEPD2-style path */
     EPD_PANEL_FPC194_SSD1683_42_BWR  = 41, /* FPC-194 4.2" 400x300 BW+Red tag panel, SSD1683 */
+    EPD_PANEL_UC8253_37_BW           = 42, /* Good Display GDEY037T03 3.7" 240x416 BW, UC8253;
+                                            * 单色，BUSY 高电平为空闲，支持寄存器波形快刷 */
 
     EPD_PANEL_COUNT
 } epd_panel_t;

@@ -62,6 +62,99 @@
 #define HINK29_LOGICAL_H 296
 #define EPD_REPAIR_MAX_CYCLES      8
 
+/* ── UC8253 / GDEY037T03 (3.7" 240x416 BW) 寄存器波形 ──────────────
+ * GC = 多相位全刷增强（去残影），DU = 短脉冲快刷（差分）。
+ * 仅快刷/局部刷需要写寄存器波形；全刷走面板 OTP 内置波形。
+ */
+static const uint8_t UC8253_GC_LUT_VCOM[56] = {
+    0x01, 0x0F, 0x0F, 0x0F, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_GC_LUT_WW[42] = {
+    0x01, 0x4F, 0x8F, 0x0F, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_GC_LUT_BW[56] = {
+    0x01, 0x0F, 0x8F, 0x0F, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_GC_LUT_WB[42] = {
+    0x01, 0x4F, 0x8F, 0x4F, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_GC_LUT_BB[42] = {
+    0x01, 0x0F, 0x8F, 0x4F, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_DU_LUT_VCOM[56] = {
+    0x01, 0x0F, 0x01, 0x00, 0x00, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_DU_LUT_WW[42] = {
+    0x01, 0x0F, 0x01, 0x00, 0x00, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_DU_LUT_BW[56] = {
+    0x01, 0x8F, 0x01, 0x00, 0x00, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_DU_LUT_WB[42] = {
+    0x01, 0x4F, 0x01, 0x00, 0x00, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static const uint8_t UC8253_DU_LUT_BB[42] = {
+    0x01, 0x0F, 0x41, 0x00, 0x00, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
 static const char *TAG = "epd";
 
 static spi_device_handle_t s_spi;
@@ -99,6 +192,7 @@ typedef enum {
     EPD_CMD_DATA_DUAL_SSD,       /* split 792x272 frame over two SSD controllers */
     EPD_CMD_DATA_UC8159_INTERLEAVED, /* 2-bit UC8159 packed color stream on 0x10 */
     EPD_CMD_DATA_JD796XX_2BPP,   /* JD79665/668 native 2-bit-per-pixel stream on 0x10 */
+    EPD_CMD_DATA_UC8253,         /* UC8253: 0x10 = previous frame, 0x13 = current frame (differential) */
 } epd_data_mode_t;
 
 typedef struct epd_panel_desc {
@@ -159,6 +253,8 @@ static void fpc194_ssd1683_cursor_home(void);
 static void ref_ssd1677_cursor_home(void);
 static void ref_jd796xx_cursor_home(void);
 static void cursor_none(void);
+static void uc8253_init(void);
+static void uc8253_refresh(void);
 
 static const epd_panel_desc_t s_specs[EPD_PANEL_COUNT] = {
     [EPD_PANEL_42_BWR]     = { 400, 300, true,  0, false, EPD_CMD_DATA_24_26,         "SSD1619 4.2\" BWR",         ssd1619_init_sequence, ssd1619_refresh, cursor_none },
@@ -192,6 +288,7 @@ static const epd_panel_desc_t s_specs[EPD_PANEL_COUNT] = {
     [EPD_PANEL_REF_SSD1683_42_LEGACY] = { 400, 300, true,  0, false, EPD_CMD_DATA_24_26_SSD16XX, "SSD1683 4.2\" BWR", ref_ssd1683_init, ref_ssd1683_refresh, ref_ssd1683_cursor_home },
     [EPD_PANEL_REF_SSD1683_42_BW]     = { 400, 300, false, 0, false, EPD_CMD_DATA_24_26_SSD16XX, "SSD1683 4.2\" BW", ref_ssd1683_init, ref_ssd1683_refresh, ref_ssd1683_cursor_home },
     [EPD_PANEL_FPC194_SSD1683_42_BWR] = { 400, 300, true,  0, false, EPD_CMD_DATA_24_26_SSD16XX, "FPC-194 4.2\" BWR SSD1683", fpc194_ssd1683_init, fpc194_ssd1683_refresh, fpc194_ssd1683_cursor_home },
+    [EPD_PANEL_UC8253_37_BW]          = { 240, 416, false, 1, false, EPD_CMD_DATA_UC8253,        "Good Display 3.7\" BW UC8253", uc8253_init, uc8253_refresh, cursor_none },
 };
 
 static bool panel_valid(epd_panel_t panel)
@@ -904,6 +1001,129 @@ static uint32_t ref_ssd1683_update(uint8_t ctrl2, const char *label)
     return ref_ssd1683_update_once(ctrl2, label);
 }
 
+/* ── UC8253 / GDEY037T03 3.7" 240x416 BW ─────────────────────────────
+ * 特点：单色（无红平面）、BUSY 高电平空闲、支持寄存器波形快刷。
+ * 快刷依赖"前一帧"做差分：0x10 写旧帧、0x13 写新帧，配合 GC 波形，
+ * 只翻转变化的像素，残影更少、耗时更短。
+ * 没有前一帧（首次显示 / 刚切过面板 / 显式要求全刷）时退回 OTP 全刷。
+ */
+static uint8_t *s_uc8253_prev;
+static size_t   s_uc8253_prev_size;
+static bool     s_uc8253_prev_valid;
+
+static void uc8253_load_waveform(bool ghost_clear)
+{
+    static const struct { uint8_t cmd; const uint8_t *data; size_t len; } gc[] = {
+        { 0x20, UC8253_GC_LUT_VCOM, sizeof(UC8253_GC_LUT_VCOM) },
+        { 0x21, UC8253_GC_LUT_WW,   sizeof(UC8253_GC_LUT_WW)   },
+        { 0x22, UC8253_GC_LUT_BW,   sizeof(UC8253_GC_LUT_BW)   },
+        { 0x23, UC8253_GC_LUT_WB,   sizeof(UC8253_GC_LUT_WB)   },
+        { 0x24, UC8253_GC_LUT_BB,   sizeof(UC8253_GC_LUT_BB)   },
+    };
+    static const struct { uint8_t cmd; const uint8_t *data; size_t len; } du[] = {
+        { 0x20, UC8253_DU_LUT_VCOM, sizeof(UC8253_DU_LUT_VCOM) },
+        { 0x21, UC8253_DU_LUT_WW,   sizeof(UC8253_DU_LUT_WW)   },
+        { 0x22, UC8253_DU_LUT_BW,   sizeof(UC8253_DU_LUT_BW)   },
+        { 0x23, UC8253_DU_LUT_WB,   sizeof(UC8253_DU_LUT_WB)   },
+        { 0x24, UC8253_DU_LUT_BB,   sizeof(UC8253_DU_LUT_BB)   },
+    };
+    const void *banks = ghost_clear ? (const void *)gc : (const void *)du;
+    size_t count = ghost_clear ? (sizeof(gc) / sizeof(gc[0])) : (sizeof(du) / sizeof(du[0]));
+    (void)banks;
+    for (size_t i = 0; i < count; i++) {
+        uint8_t cmd = ghost_clear ? gc[i].cmd : du[i].cmd;
+        const uint8_t *d = ghost_clear ? gc[i].data : du[i].data;
+        size_t len = ghost_clear ? gc[i].len : du[i].len;
+        epd_cmd(cmd);
+        epd_bulk(d, len);
+    }
+}
+
+/** 每次刷新前的上电 + 复位 + 面板配置。differential=true 时加载 GC 波形。 */
+static void uc8253_begin(bool differential)
+{
+    delay_ms(10);
+    gpio_set_level(PIN_EPD_RST, 0);
+    delay_ms(10);
+    gpio_set_level(PIN_EPD_RST, 1);
+    delay_ms(10);
+
+    cmd2(0x00, 0x1E, 0x0D);              /* 软复位 */
+    delay_ms(1);
+    cmd2(0x00, differential ? 0x3F : 0x1F, 0x0D);  /* PSR：差分时启用寄存器波形 */
+    cmd1(0x50, 0x97);                    /* VCOM */
+    epd_cmd(0x04);                       /* 上电 */
+    epd_wait_ready(false);
+    if (differential)
+        uc8253_load_waveform(true);
+}
+
+/** 写入 0x10（旧帧）/ 0x13（新帧）。由 EPD_CMD_DATA_UC8253 数据模式调用。 */
+static void uc8253_write_frames(const uint8_t *bw, int pb)
+{
+    if (pb <= 0)
+        return;
+
+    if (s_uc8253_prev_size != (size_t)pb) {
+        free(s_uc8253_prev);
+        s_uc8253_prev = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_uc8253_prev_size = s_uc8253_prev ? (size_t)pb : 0;
+        s_uc8253_prev_valid = false;
+    }
+    const bool fast = s_uc8253_prev_valid && s_uc8253_prev;
+
+    uc8253_begin(fast);
+
+    epd_cmd(0x10);
+    if (fast)
+        epd_bulk(s_uc8253_prev, (size_t)pb);
+    else
+        epd_fill(0xFF, (size_t)pb);      /* 没有旧帧就用全白，等价于整屏重绘 */
+
+    epd_cmd(0x13);
+    epd_bulk(bw, (size_t)pb);
+
+    if (s_uc8253_prev) {
+        memcpy(s_uc8253_prev, bw, (size_t)pb);
+        s_uc8253_prev_valid = true;
+    }
+    ESP_LOGI(TAG, "UC8253 %s frame (%d bytes)", fast ? "fast" : "full", pb);
+}
+
+/** 整屏填充纯色（清屏用）。走与前帧缓存一致的路径，保证快刷基准正确。 */
+static void uc8253_fill(uint8_t byte, int pb)
+{
+    if (pb <= 0)
+        return;
+    uint8_t *buf = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) {
+        ESP_LOGE(TAG, "UC8253 fill: no mem");
+        return;
+    }
+    memset(buf, byte, (size_t)pb);
+    uc8253_write_frames(buf, pb);
+    free(buf);
+}
+
+static void uc8253_init(void)
+{
+    /* 一次性初始化。SPI/GPIO 已由 epd_init 配置好，这里只保证面板处于已知状态；
+     * 每次刷新前的上电与复位在 uc8253_write_frames() 里完成。 */
+    s_uc8253_prev_valid = false;
+    ESP_LOGI(TAG, "UC8253 3.7\" 240x416 BW init");
+}
+
+static void uc8253_refresh(void)
+{
+    epd_cmd(0x12);                       /* 触发刷新 */
+    esp_rom_delay_us(1000);              /* UC8253 要求至少 200us 后再采样 BUSY */
+    epd_wait_ready(true);
+    epd_cmd(0x02);                       /* 下电 */
+    epd_wait_ready(false);
+    cmd1(0x07, 0xA5);                    /* 深睡 */
+    delay_ms(200);
+}
+
 static void ref_ssd1683_refresh(void)
 {
     if (!panel_desc()->has_red) {
@@ -1192,6 +1412,9 @@ static void panel_write_bw_red_data(const uint8_t *bw, const uint8_t *red, int p
             panel_write_plane(0x26, NULL, 0xFF, false, pb);
         }
         break;
+    case EPD_CMD_DATA_UC8253:
+        uc8253_write_frames(bw, pb);
+        break;
     case EPD_CMD_DATA_10_13:
         panel_write_plane(0x10, bw, 0xFF, false, pb);
         panel_write_plane(0x13, d->has_red ? red : bw, d->has_red ? 0x00 : 0xFF, false, pb);
@@ -1422,6 +1645,20 @@ static esp_err_t panel_write_bw_red_file(FILE *f, int pb, bool has_red_file,
         d->cursor_home();
 
     switch (d->data_mode) {
+    case EPD_CMD_DATA_UC8253: {
+        /* 单色面板，文件里只有一帧 bw，读到内存后走统一的差分写入 */
+        uint8_t *buf = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) {
+            return ESP_ERR_NO_MEM;
+        }
+        if (fread(buf, 1, (size_t)pb, f) != (size_t)pb) {
+            free(buf);
+            return ESP_FAIL;
+        }
+        uc8253_write_frames(buf, pb);
+        free(buf);
+        return ESP_OK;
+    }
     case EPD_CMD_DATA_24_26:
         if (panel_is_hink_29()) {
             if (has_red_file && fseek(f, (long)pb, SEEK_SET) != 0)
@@ -1563,6 +1800,9 @@ static void panel_fill_bw_red(uint8_t bw_byte, uint8_t red_byte, int pb)
         d->cursor_home();
 
     switch (d->data_mode) {
+    case EPD_CMD_DATA_UC8253:
+        uc8253_fill(bw_byte, pb);
+        break;
     case EPD_CMD_DATA_24_26:
         if (panel_is_hink_29()) {
             if (d->has_red) {
@@ -2097,6 +2337,9 @@ static bool consume_force_full_refresh_request(void)
 static void prepare_for_forced_full_refresh(void)
 {
     s_panel_seq_done = false;
+    /* 强制全刷必须重建快刷基准：不清掉前帧，UC8253 会继续做差分，
+     * 屏幕上已经积累的残影就永远刷不干净。 */
+    s_uc8253_prev_valid = false;
 }
 
 void epd_request_full_refresh_next(void)
