@@ -211,18 +211,19 @@ static void cal_layout_build(cal_layout_t *L, int w, int h)
     L->fb_w = w;
     L->fb_h = h;
     const bool is_583 = (w >= 600 && w < 760 && h >= 430);
-    /* 416x240（UC8253 3.7" 横屏）：高度只有 240，格子上限 ~29px，
-     * 容不下"公历 + 农历"两行，所以压窄页眉页脚，把高度全留给网格。 */
+    /* 416x240（UC8253 3.7" 横屏）：高度只有 240，格子上限 ~27px。
+     * 这块屏走"大标题 + 表头色带 + 纯数字网格"的排版，不带农历，
+     * 所以页眉给足高度，页脚只留一行。 */
     const bool is_37 = (w == 416 && h == 240);
     L->sc = (w >= 600) ? 2 : 1;
     int s = L->sc;
-    int mx = is_583 ? 28 : (is_37 ? 10 : 12 * s);
+    int mx = is_583 ? 28 : (is_37 ? 8 : 12 * s);
 
     /* Month view is dense by nature. Keep the title readable, but render the
      * grid text at 1x so the page does not become a wall of heavy pixels. */
-    L->title_h = is_583 ? 70 : (is_37 ? 24 : 28 * s);
-    L->wday_h  = is_583 ? 32 : (is_37 ? 16 : 16 * s);
-    L->footer_h = is_583 ? 40 : (is_37 ? 22 : ((w == 400 && h == 300) ? 34 : 26 * s));
+    L->title_h = is_583 ? 70 : (is_37 ? 34 : 28 * s);
+    L->wday_h  = is_583 ? 32 : (is_37 ? 18 : 16 * s);
+    L->footer_h = is_583 ? 40 : (is_37 ? 24 : ((w == 400 && h == 300) ? 34 : 26 * s));
     L->grid_x = mx;
     L->grid_w = w - 2 * mx;
     if (L->grid_w < CAL_GRID_COLS)
@@ -405,6 +406,20 @@ static void cal_draw_title(fb_t *fb, const cal_layout_t *L, int year, int month)
     int W = L->fb_w;
     int s = L->sc;
     bool is_583 = (L->fb_w >= 600 && L->fb_w < 760 && L->fb_h >= 430);
+    const bool is_37 = (L->fb_w == 416 && L->fb_h == 240);
+
+    if (is_37) {
+        /* 参考月历排版：大标题居中，不画红块、不带干支/生肖 */
+        char t[40];
+        snprintf(t, sizeof(t), "%d 年 %d 月", year, month);
+        const int px = 32;
+        int tw = ui_text_width_px(fb, t, px);
+        int tx = (W - tw) / 2;
+        if (tx < 4)
+            tx = 4;
+        ui_draw_text_px(fb, tx, 1, t, COLOR_BLACK, px);
+        return;
+    }
 
     char title[40];
     snprintf(title, sizeof(title), "%d年%d月", year, month);
@@ -443,7 +458,28 @@ static void cal_draw_title(fb_t *fb, const cal_layout_t *L, int year, int month)
 static void cal_draw_weekday_row(fb_t *fb, const cal_layout_t *L)
 {
     static const char *WD[] = {"日", "一", "二", "三", "四", "五", "六"};
+    static const char *WD37[] = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
     bool is_583 = (L->fb_w >= 600 && L->fb_w < 760 && L->fb_h >= 430);
+    const bool is_37 = (L->fb_w == 416 && L->fb_h == 240);
+
+    if (is_37) {
+        /* 参考月历：一条黑色表头带 + 白字，列之间用 1px 白线分隔 */
+        const int gw = L->col_w * CAL_GRID_COLS;
+        const int band_y = L->title_h;
+        const int band_h = L->wday_h;
+        const int px = 16;
+        fb_fill_rect(fb, L->grid_x, band_y, gw, band_h, COLOR_BLACK);
+        for (int c = 1; c < CAL_GRID_COLS; c++)
+            fb_vline(fb, L->grid_x + c * L->col_w, band_y, band_h, COLOR_WHITE);
+        for (int c = 0; c < CAL_GRID_COLS; c++) {
+            int tw = ui_text_width_px(fb, WD37[c], px);
+            int x = L->grid_x + c * L->col_w + (L->col_w - tw) / 2;
+            ui_draw_text_px(fb, x, band_y + (band_h - px) / 2, WD37[c],
+                            COLOR_WHITE, px);
+        }
+        return;
+    }
+
     int glyph_px = is_583 ? 24 : 16;
     int y = L->title_h + (L->wday_h - glyph_px) / 2;
 
@@ -466,6 +502,24 @@ static void cal_draw_grid_lines(fb_t *fb, const cal_layout_t *L)
         bottom = H;
 
     const bool is_42 = ui_layout_is_42(fb);
+
+    if (L->fb_w == 416 && H == 240) {
+        /* 参考月历：实线细网格，含外框；行高只有 27px，虚线会糊成一片 */
+        const int last = H - L->footer_h;
+        if (bottom > last)
+            bottom = last;
+        for (int r = 0; r <= CAL_GRID_ROWS; r++) {
+            int y = top + r * L->row_h;
+            if (y <= bottom)
+                fb_hline(fb, x0, y, w, COLOR_BLACK);
+        }
+        for (int c = 0; c <= CAL_GRID_COLS; c++) {
+            int x = x0 + c * L->col_w;
+            if (x < L->fb_w)
+                fb_vline(fb, x, top, bottom - top, COLOR_BLACK);
+        }
+        return;
+    }
 
     /* 4.2" footer draws its separator at H - 34. Treat that separator as the
      * calendar grid bottom so the last grid line and footer line do not stack. */
@@ -494,48 +548,32 @@ static void cal_draw_grid_lines(fb_t *fb, const cal_layout_t *L)
     }
 }
 
+/** 416x240：格子里只放公历数字，今天的日期用圆圈标出，不带农历。 */
 static void cal_draw_day_cell_37(fb_t *fb, const cal_layout_t *L,
-                                 const char *ds, int cell_x, int cell_y,
-                                 const char *label, bool special,
-                                 bool is_today, bool weekend)
+                                 int day, int col, int cell_x, int cell_y,
+                                 bool is_today)
 {
-    const int cw = L->col_w;
-    const int px = 16;
+    const int px = 24;
+    /* 416x240 采用周一为首的排法，周末落在最后两列 */
+    const bool weekend = (col >= CAL_GRID_COLS - 2);
+
+    char ds[12];
+    snprintf(ds, sizeof(ds), "%d", day);
     int dw = ui_text_width_px(fb, ds, px);
-    int lw = label ? ui_text_width_px(fb, label, px) : 0;
-
-    /* 今天用 16px 圆圈套住公历数字（直径正好等于字高），农历跟在圆后面 */
-    int num_box = is_today ? (px + 2) : dw;
-    int gap = (lw > 0) ? 3 : 0;
-    int total = num_box + gap + lw;
-    int x0 = cell_x + (cw - total) / 2;
-    if (x0 < cell_x + 1)
-        x0 = cell_x + 1;
-
+    int x = cell_x + (L->col_w - dw) / 2;
     int y = cell_y + (L->row_h - px) / 2;
-    fb_color_t num_c = weekend ? COLOR_RED : COLOR_BLACK;
+    if (y < cell_y + 1)
+        y = cell_y + 1;
 
     if (is_today) {
-        int ccx = x0 + num_box / 2;
-        int ccy = y + px / 2;
-        int radius = px / 2;
-        if (radius > L->row_h / 2 - 1) radius = L->row_h / 2 - 1;
-        if (radius < 4)                radius = 4;
-        cal_draw_circle_outline(fb, ccx, ccy, radius, COLOR_RED);
-        ui_draw_text_px(fb, ccx - dw / 2, y, ds, num_c, px);
-    } else {
-        ui_draw_text_px(fb, x0, y, ds, num_c, px);
-    }
-
-    if (lw <= 0)
+        /* 27px 的行高塞不下圆圈（直径等于字高会贴边），
+         * 改成整格反白：黑底白字，一眼就能找到今天。 */
+        fb_fill_rect(fb, cell_x + 6, cell_y + 1,
+                     L->col_w - 12, L->row_h - 2, COLOR_BLACK);
+        ui_draw_text_px(fb, x, y, ds, COLOR_WHITE, px);
         return;
-
-    int lx = x0 + num_box + gap;
-    int max_w = cell_x + cw - 1 - lx;
-    if (max_w < 8)
-        return;                     /* 实在放不下就只留公历，不硬挤 */
-    fb_color_t sub_c = (special || weekend) ? COLOR_RED : COLOR_BLACK;
-    ui_draw_text_px_maxw(fb, lx, y, label, sub_c, px, max_w);
+    }
+    ui_draw_text_px(fb, x, y, ds, weekend ? COLOR_RED : COLOR_BLACK, px);
 }
 
 static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
@@ -550,6 +588,12 @@ static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
 
     bool is_today = (year == today_y && month == today_m && day == today_d);
     bool weekend  = (col == 0 || col == CAL_GRID_COLS - 1);
+
+    if (is_37) {
+        /* 参考月历排版：不带农历，格子只放数字，省掉两行压字问题 */
+        cal_draw_day_cell_37(fb, L, day, col, cell_x, cell_y, is_today);
+        return;
+    }
 
     char ds[12];
     snprintf(ds, sizeof(ds), "%d", day);
@@ -573,14 +617,6 @@ static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
         } else {
             label = lunar_day_str(ld.day);
         }
-    }
-
-    if (is_37) {
-        /* 416x240：行高只有 29px，两行文字（16+3+16=35）必然压到下一格，
-         * 改成"公历 + 农历"同一行并列。 */
-        cal_draw_day_cell_37(fb, L, ds, cell_x, cell_y, label, special,
-                             is_today, weekend);
-        return;
     }
 
     int day_px = is_583 ? 24 : 16 * text_sc;
@@ -1021,6 +1057,9 @@ static void cal_render_month(fb_t *fb, int year, int month,
 
     int dim = cal_days_in_month(year, month);
     int dow1 = cal_solar_weekday_sun0(year, month, 1);
+    /* 416x240 用参考月历的"周一在前"排列，其它面板仍以周日为首列 */
+    if (L.fb_w == 416 && L.fb_h == 240)
+        dow1 = (dow1 + 6) % 7;
 
     for (int cell = 0; cell < CAL_GRID_CELLS; cell++) {
         int d = cal_day_for_cell(cell, dow1, dim);
