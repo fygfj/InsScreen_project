@@ -19,7 +19,6 @@
 #include "scheduler.h"
 #include "weather.h"
 #include "message_board.h"
-#include "canvas_board.h"
 #include "calendar_display.h"
 #include "nvs_utils.h"
 #include "diag_log.h"
@@ -774,8 +773,6 @@ static void full_boot(void)
             ESP_LOGW(TAG, "Diagnostic init: weather unavailable");
         if (message_board_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: message board unavailable");
-        if (canvas_board_init() != ESP_OK)
-            ESP_LOGW(TAG, "Diagnostic init: canvas unavailable");
         if (calendar_display_init() != ESP_OK)
             ESP_LOGW(TAG, "Diagnostic init: calendar unavailable");
         if (news_feed_init() != ESP_OK)
@@ -797,7 +794,6 @@ static void full_boot(void)
 
     ESP_ERROR_CHECK(scheduler_init());
     ESP_ERROR_CHECK(message_board_init());
-    ESP_ERROR_CHECK(canvas_board_init());
     ESP_ERROR_CHECK(calendar_display_init());
     if (news_feed_init() != ESP_OK)
         ESP_LOGW(TAG, "News init failed; continuing without news");

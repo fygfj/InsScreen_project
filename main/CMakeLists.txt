@@ -32,8 +32,6 @@ idf_component_register(
         "diag_log.c"
         "http_gallery.c"
         "http_features.c"
-        "http_canvas.c"
-        "canvas_board.c"
         "display_mode.c"
         "battery_mon.c"
         "buzzer.c"
@@ -55,7 +53,6 @@ idf_component_register(
         "${PROJECT_DIR}/web/news.html"
         "${PROJECT_DIR}/web/calendar.html"
         "${PROJECT_DIR}/web/message.html"
-        "${PROJECT_DIR}/web/board.html"
         "${PROJECT_DIR}/web/miaooaim-mark.png"
     PRIV_REQUIRES
         nvs_flash

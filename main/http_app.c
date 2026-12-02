@@ -33,7 +33,6 @@
 #include "weather.h"
 #include "display_policy.h"
 #include "message_board.h"
-#include "canvas_board.h"
 #include "calendar_display.h"
 #include "power_mgr.h"
 #include "button.h"
@@ -2300,18 +2299,6 @@ esp_err_t http_app_start(const http_app_config_t *cfg)
         { "/msg_config",     HTTP_POST, msg_config_post_handler,    NULL },
         { "/msg_show",       HTTP_POST, msg_show_post_handler,      NULL },
         { "/msg_image_show", HTTP_POST, msg_image_show_post_handler,NULL },
-        /* canvas board (http_canvas.c) */
-        { "/board",              HTTP_GET,  canvas_board_ui_get,      NULL },
-        { "/canvas_layout",      HTTP_GET,  canvas_layout_get,        NULL },
-        { "/canvas_layout",      HTTP_POST, canvas_layout_post,       NULL },
-        { "/canvas_show",        HTTP_POST, canvas_show_post,         NULL },
-        { "/canvas_icons",       HTTP_GET,  canvas_icons_get,         NULL },
-        { "/canvas_icon_upload", HTTP_POST, canvas_icon_upload_post,  NULL },
-        { "/canvas_icon_delete", HTTP_POST, canvas_icon_delete_post,  NULL },
-        { "/canvas_image_list",   HTTP_GET,  canvas_image_list_get,    NULL },
-        { "/canvas_image",        HTTP_GET,  canvas_image_get,         NULL },
-        { "/canvas_image_upload", HTTP_POST, canvas_image_upload_post, NULL },
-        { "/canvas_image_delete", HTTP_POST, canvas_image_delete_post, NULL },
         /* features (http_features.c) */
         { "/calendar_show",  HTTP_POST, feat_calendar_show_post,     NULL },
         /* system */
