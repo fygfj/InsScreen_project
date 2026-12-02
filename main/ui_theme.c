@@ -17,7 +17,16 @@ ui_layout_class_t ui_layout_for(const fb_t *fb)
         return UI_LAYOUT_583;
     if (fb->width == 400 && fb->height == 300)
         return UI_LAYOUT_42;
+    /* 精确匹配 416x240（UC8253 3.7" 横屏）。写成精确值而不是范围，
+     * 保证 4.2"(400x300)、5.85"(792x272) 等其它面板永远走原来的分支。 */
+    if (fb->width == 416 && fb->height == 240)
+        return UI_LAYOUT_37;
     return UI_LAYOUT_COMPACT;
+}
+
+bool ui_layout_is_37(const fb_t *fb)
+{
+    return ui_layout_for(fb) == UI_LAYOUT_37;
 }
 
 bool ui_layout_is_42(const fb_t *fb)

@@ -711,13 +711,16 @@ static esp_err_t render_current(unsigned epoch)
 
         const bool is_42 = ui_layout_is_42(fb);
         const bool wide = ui_layout_is_wide(fb);
+        /* 416x240：页眉页脚各收一点，三行条目每行 ~63px */
+        const bool is_37 = ui_layout_is_37(fb);
         const int per_page = news_items_per_page(fb->width, fb->height);
         const int end = (idx + per_page < data.item_count)
                             ? idx + per_page : data.item_count;
         const int shown = end - idx;
-        const int content_top = is_42 ? 38 : 30 * s;
+        const int content_top = is_42 ? 38 : (is_37 ? 26 : 30 * s);
         const int content_bottom = is_42 ? fb->height - 42
-                                         : fb->height - 28 * s;
+                                         : (is_37 ? fb->height - 24
+                                                  : fb->height - 28 * s);
         const int row_h = (content_bottom - content_top) / shown;
         const int accent_x = is_42 ? 16 : 12 * s;
         const int text_x = is_42 ? 30 : 22 * s;
@@ -888,6 +891,10 @@ static int news_items_per_page(int width, int height)
      * 200x200 一类的小屏只放 1 条，保证标题仍然看得清。
      */
     if (width >= 400 && height >= 272)
+        return 3;
+    /* 416x240（UC8253 3.7" 横屏）：宽够、高矮，原来落到 1 条/页，
+     * 整屏只显示一条标题、下面一大片空白。三行放得下（每行 ~63px）。 */
+    if (width == 416 && height == 240)
         return 3;
     if (height >= 260)
         return 2;

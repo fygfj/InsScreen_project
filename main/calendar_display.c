@@ -211,15 +211,18 @@ static void cal_layout_build(cal_layout_t *L, int w, int h)
     L->fb_w = w;
     L->fb_h = h;
     const bool is_583 = (w >= 600 && w < 760 && h >= 430);
+    /* 416x240（UC8253 3.7" 横屏）：高度只有 240，格子上限 ~29px，
+     * 容不下"公历 + 农历"两行，所以压窄页眉页脚，把高度全留给网格。 */
+    const bool is_37 = (w == 416 && h == 240);
     L->sc = (w >= 600) ? 2 : 1;
     int s = L->sc;
-    int mx = is_583 ? 28 : 12 * s;
+    int mx = is_583 ? 28 : (is_37 ? 10 : 12 * s);
 
     /* Month view is dense by nature. Keep the title readable, but render the
      * grid text at 1x so the page does not become a wall of heavy pixels. */
-    L->title_h = is_583 ? 70 : 28 * s;
-    L->wday_h  = is_583 ? 32 : 16 * s;
-    L->footer_h = is_583 ? 40 : ((w == 400 && h == 300) ? 34 : 26 * s);
+    L->title_h = is_583 ? 70 : (is_37 ? 24 : 28 * s);
+    L->wday_h  = is_583 ? 32 : (is_37 ? 16 : 16 * s);
+    L->footer_h = is_583 ? 40 : (is_37 ? 22 : ((w == 400 && h == 300) ? 34 : 26 * s));
     L->grid_x = mx;
     L->grid_w = w - 2 * mx;
     if (L->grid_w < CAL_GRID_COLS)
@@ -491,6 +494,50 @@ static void cal_draw_grid_lines(fb_t *fb, const cal_layout_t *L)
     }
 }
 
+static void cal_draw_day_cell_37(fb_t *fb, const cal_layout_t *L,
+                                 const char *ds, int cell_x, int cell_y,
+                                 const char *label, bool special,
+                                 bool is_today, bool weekend)
+{
+    const int cw = L->col_w;
+    const int px = 16;
+    int dw = ui_text_width_px(fb, ds, px);
+    int lw = label ? ui_text_width_px(fb, label, px) : 0;
+
+    /* 今天用 16px 圆圈套住公历数字（直径正好等于字高），农历跟在圆后面 */
+    int num_box = is_today ? (px + 2) : dw;
+    int gap = (lw > 0) ? 3 : 0;
+    int total = num_box + gap + lw;
+    int x0 = cell_x + (cw - total) / 2;
+    if (x0 < cell_x + 1)
+        x0 = cell_x + 1;
+
+    int y = cell_y + (L->row_h - px) / 2;
+    fb_color_t num_c = weekend ? COLOR_RED : COLOR_BLACK;
+
+    if (is_today) {
+        int ccx = x0 + num_box / 2;
+        int ccy = y + px / 2;
+        int radius = px / 2;
+        if (radius > L->row_h / 2 - 1) radius = L->row_h / 2 - 1;
+        if (radius < 4)                radius = 4;
+        cal_draw_circle_outline(fb, ccx, ccy, radius, COLOR_RED);
+        ui_draw_text_px(fb, ccx - dw / 2, y, ds, num_c, px);
+    } else {
+        ui_draw_text_px(fb, x0, y, ds, num_c, px);
+    }
+
+    if (lw <= 0)
+        return;
+
+    int lx = x0 + num_box + gap;
+    int max_w = cell_x + cw - 1 - lx;
+    if (max_w < 8)
+        return;                     /* 实在放不下就只留公历，不硬挤 */
+    fb_color_t sub_c = (special || weekend) ? COLOR_RED : COLOR_BLACK;
+    ui_draw_text_px_maxw(fb, lx, y, label, sub_c, px, max_w);
+}
+
 static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
                               int year, int month, int day, int col,
                               int cell_x, int cell_y,
@@ -498,36 +545,14 @@ static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
 {
     int cw = L->col_w;
     bool is_583 = (L->fb_w >= 600 && L->fb_w < 760 && L->fb_h >= 430);
+    const bool is_37 = (L->fb_w == 416 && L->fb_h == 240);
     int text_sc = 1;
 
     bool is_today = (year == today_y && month == today_m && day == today_d);
     bool weekend  = (col == 0 || col == CAL_GRID_COLS - 1);
 
-    int day_px = is_583 ? 24 : 16 * text_sc;
-    int lunar_px = is_583 ? 16 : 16 * text_sc;
-    int sub_gap = is_583 ? 5 : 3;
-    int total_h = day_px + sub_gap + lunar_px;
-    int top_pad = (L->row_h - total_h) / 2;
-    if (top_pad < 3)
-        top_pad = 3;
-
-    if (is_today) {
-        int ccx    = cell_x + cw / 2;
-        int ccy    = cell_y + top_pad + day_px / 2;
-        int radius = is_583 ? 16 : 10;
-        if (radius > cw / 2 - 1)      radius = cw / 2 - 1;
-        if (radius > ccy - cell_y)     radius = ccy - cell_y;  /* 不超出格顶 */
-        if (radius < 4)                radius = 4;
-        cal_draw_circle_outline(fb, ccx, ccy, radius, COLOR_RED);
-    }
-
     char ds[12];
     snprintf(ds, sizeof(ds), "%d", day);
-    int dw = ui_text_width_px(fb, ds, day_px);
-    int dx = cell_x + (cw - dw) / 2;
-    int dy = cell_y + top_pad;
-    fb_color_t num_c = weekend ? COLOR_RED : COLOR_BLACK;
-    ui_draw_text_px(fb, dx, dy, ds, num_c, day_px);
 
     lunar_date_t ld;
     const char *label  = NULL;
@@ -549,6 +574,38 @@ static void cal_draw_day_cell(fb_t *fb, const cal_layout_t *L,
             label = lunar_day_str(ld.day);
         }
     }
+
+    if (is_37) {
+        /* 416x240：行高只有 29px，两行文字（16+3+16=35）必然压到下一格，
+         * 改成"公历 + 农历"同一行并列。 */
+        cal_draw_day_cell_37(fb, L, ds, cell_x, cell_y, label, special,
+                             is_today, weekend);
+        return;
+    }
+
+    int day_px = is_583 ? 24 : 16 * text_sc;
+    int lunar_px = is_583 ? 16 : 16 * text_sc;
+    int sub_gap = is_583 ? 5 : 3;
+    int total_h = day_px + sub_gap + lunar_px;
+    int top_pad = (L->row_h - total_h) / 2;
+    if (top_pad < 3)
+        top_pad = 3;
+
+    if (is_today) {
+        int ccx    = cell_x + cw / 2;
+        int ccy    = cell_y + top_pad + day_px / 2;
+        int radius = is_583 ? 16 : 10;
+        if (radius > cw / 2 - 1)      radius = cw / 2 - 1;
+        if (radius > ccy - cell_y)     radius = ccy - cell_y;  /* 不超出格顶 */
+        if (radius < 4)                radius = 4;
+        cal_draw_circle_outline(fb, ccx, ccy, radius, COLOR_RED);
+    }
+
+    int dw = ui_text_width_px(fb, ds, day_px);
+    int dx = cell_x + (cw - dw) / 2;
+    int dy = cell_y + top_pad;
+    fb_color_t num_c = weekend ? COLOR_RED : COLOR_BLACK;
+    ui_draw_text_px(fb, dx, dy, ds, num_c, day_px);
 
     if (!label)
         return;

@@ -1642,13 +1642,17 @@ static void draw_compact_forecast_card(fb_t *fb, int x, int y, int w, int h,
                            day->icon_day, day->text_day,
                            QW_ICON_SMALL_SIZE, COLOR_BLACK);
 
-    ui_draw_fixed_text_maxw(fb, x + 8, y + 47, day->text_day,
-                            COLOR_BLACK, 1, w - 16);
+    /* 卡片较矮时（416x240 只有 ~70px）省掉"白天天气"那一行：
+     * 原来固定按 y+47 和 y+h-26 摆放，矮卡片里会和温度串在一起。 */
+    const bool tight = (h < 88);
+    if (!tight)
+        ui_draw_fixed_text_maxw(fb, x + 8, y + 47, day->text_day,
+                                COLOR_BLACK, 1, w - 16);
 
     char temp[24];
     snprintf(temp, sizeof(temp), "%d/%d\xc2\xb0",
              day->temp_max, day->temp_min);
-    ui_draw_fixed_text_maxw(fb, x + 8, y + h - 26, temp,
+    ui_draw_fixed_text_maxw(fb, x + 8, y + h - (tight ? 24 : 26), temp,
                             COLOR_BLACK, 1, w - 16);
 }
 
@@ -1853,10 +1857,13 @@ static void draw_compact_weather_page(fb_t *fb, int W, int H, int MX,
 
     const int content_x = MX;
     const int content_w = W - 2 * MX;
-    const int footer_guard = 34;
-    int top_y = 34;
-    int top_h = 100;
-    if (H < 290)
+    /* 416x240（UC8253 3.7" 横屏）：高度只剩 240，页脚护栏和顶部卡片都要收，
+     * 否则"三日预报"三张卡会被压到页脚上（原来按 240x416 的高度留白）。 */
+    const bool is_37 = (W == 416 && H == 240);
+    const int footer_guard = is_37 ? 24 : 34;
+    int top_y = is_37 ? 28 : 34;
+    int top_h = is_37 ? 92 : 100;
+    if (!is_37 && H < 290)
         top_h = 94;
 
     ui_draw_card(fb, content_x, top_y, content_w, top_h, true);
@@ -1918,18 +1925,18 @@ static void draw_compact_weather_page(fb_t *fb, int W, int H, int MX,
     draw_compact_metric(fb, chip_x2, chip_y + 38, chip_w,
                         "\xe6\xb0\x94\xe5\x8e\x8b", pressure_value, COLOR_BLACK);
 
-    int forecast_y = top_y + top_h + 8;
+    int forecast_y = top_y + top_h + (is_37 ? 6 : 8);
     ui_draw_section_label(fb, content_x, forecast_y,
                           "\xe4\xb8\x89\xe6\x97\xa5\xe9\xa2\x84\xe6\x8a\xa5",
                           COLOR_BLACK, 1);
     (void)weather_draw_local_sensor(fb, content_x + 108, forecast_y,
                                     content_w - 108, COLOR_BLACK, 16);
 
-    int card_y = forecast_y + 21;
+    int card_y = forecast_y + (is_37 ? 19 : 21);
     int card_bottom = H - footer_guard;
     int card_h = card_bottom - card_y;
-    if (card_h < 72)
-        card_h = 72;
+    if (card_h < (is_37 ? 56 : 72))
+        card_h = is_37 ? 56 : 72;
 
     int gap = 8;
     int card_w = (content_w - gap * 2) / 3;
