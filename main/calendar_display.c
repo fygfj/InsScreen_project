@@ -566,12 +566,12 @@ static void cal_draw_day_cell_37(fb_t *fb, const cal_layout_t *L,
         y = cell_y + 1;
 
     if (is_today) {
-        /* 27px 的行高塞不下圆圈（直径等于字高会贴边），
-         * 改成整格反白：黑底白字，一眼就能找到今天。 */
-        fb_fill_rect(fb, cell_x + 6, cell_y + 1,
-                     L->col_w - 12, L->row_h - 2, COLOR_BLACK);
-        ui_draw_text_px(fb, x, y, ds, COLOR_WHITE, px);
-        return;
+        /* 今天用圆圈圈住（不反白）；27px 行高留 5px 余量，半径 11 刚好包住数字墨迹 */
+        int radius = (L->row_h - 5) / 2;
+        if (radius > L->col_w / 2 - 3) radius = L->col_w / 2 - 3;
+        if (radius < 8)                radius = 8;
+        cal_draw_circle_outline(fb, cell_x + L->col_w / 2,
+                                cell_y + L->row_h / 2, radius, COLOR_BLACK);
     }
     ui_draw_text_px(fb, x, y, ds, weekend ? COLOR_RED : COLOR_BLACK, px);
 }
