@@ -1108,8 +1108,13 @@ static void uc8253_fill(uint8_t byte, int pb)
 static void uc8253_init(void)
 {
     /* 一次性初始化。SPI/GPIO 已由 epd_init 配置好，这里只保证面板处于已知状态；
-     * 每次刷新前的上电与复位在 uc8253_write_frames() 里完成。 */
-    s_uc8253_prev_valid = false;
+     * 每次刷新前的上电与复位在 uc8253_write_frames() 里完成。
+     *
+     * 注意：这里不清前帧缓存。面板复位只清空芯片内部 RAM，屏幕上的画面仍
+     * 然保留（双稳态），缓存依旧对应屏幕实际显示，快刷基准有效。
+     * 基准只应在强制全刷时丢弃（prepare_for_forced_full_refresh），而 init
+     * 恰好总是跟在那条路径或首次上电之后，所以这里清与不清行为等价；保留
+     * 缓存语义更正确，也保证换配置重跑 init 时不会白丢基准。 */
     ESP_LOGI(TAG, "UC8253 3.7\" 240x416 BW init");
 }
 
@@ -1646,18 +1651,22 @@ static esp_err_t panel_write_bw_red_file(FILE *f, int pb, bool has_red_file,
 
     switch (d->data_mode) {
     case EPD_CMD_DATA_UC8253: {
-        /* 单色面板，文件里只有一帧 bw，读到内存后走统一的差分写入 */
+        /* 单色面板，文件里只有一帧 bw，读到内存后走统一的差分写入。
+         * 注意：这里必须 break 交给函数尾部统一发 0x12，不能直接 return，
+         * 否则数据进了面板 RAM 但没有触发刷新，屏幕内容不会变化。 */
         uint8_t *buf = heap_caps_malloc((size_t)pb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!buf) {
-            return ESP_ERR_NO_MEM;
+            ret = ESP_ERR_NO_MEM;
+            break;
         }
         if (fread(buf, 1, (size_t)pb, f) != (size_t)pb) {
             free(buf);
-            return ESP_FAIL;
+            ret = ESP_FAIL;
+            break;
         }
         uc8253_write_frames(buf, pb);
         free(buf);
-        return ESP_OK;
+        break;
     }
     case EPD_CMD_DATA_24_26:
         if (panel_is_hink_29()) {
