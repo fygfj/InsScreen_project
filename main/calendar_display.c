@@ -864,9 +864,80 @@ static void cal_draw_overview_cell(fb_t *fb, int x, int y, int w, int h,
                          lunar_px, max_w);
 }
 
+/** 416x240 的"概览"版式：顶部一行大日期 + 天气，网格与经典版保持一致。
+ *  原版概览按 400x300 的几何算（header 56 + week 18 + footer 42），在 240 高
+ *  的屏上网格只剩 19px 行高，公历与农历必然压成一团 —— 这块屏单独走这里。 */
+static void cal_render_overview_37(fb_t *fb, int year, int month,
+                                   int today_y, int today_m, int today_d)
+{
+    cal_layout_t L;
+    cal_layout_build(&L, fb->width, fb->height);
+
+    fb_clear(fb);
+    ui_draw_page_frame(fb, UI_FRAME_RED_ACCENT | UI_FRAME_THIN);
+
+    char ds[24];
+    snprintf(ds, sizeof(ds), "%04d.%02d.%02d", today_y, today_m, today_d);
+    ui_draw_text_px(fb, L.grid_x, 2, ds, COLOR_BLACK, 24);
+
+    weather_summary_t wd;
+    memset(&wd, 0, sizeof(wd));
+    weather_get_summary_copy(&wd);
+    if (wd.valid) {
+        char wt[48];
+        snprintf(wt, sizeof(wt), "%s %d\xc2\xb0""C %d%%",
+                 wd.now.text, wd.now.temp, wd.now.humidity);
+        const int right = fb->width - L.grid_x;
+        const int tw = ui_text_width_px(fb, wt, 16);
+        int wx = right - tw;
+        int icon_x = wx - WEATHER_ICON_W - 4;
+        if (icon_x < L.grid_x + 150) {          /* 别压到左边的大日期 */
+            icon_x = L.grid_x + 150;
+            wx = icon_x + WEATHER_ICON_W + 4;
+        }
+        if (icon_x > L.grid_x + 140)
+            fb_bitmap(fb, icon_x, (L.title_h - WEATHER_ICON_H) / 2,
+                      WEATHER_ICON_W, WEATHER_ICON_H,
+                      weather_icon_bitmap(wd.now.icon), COLOR_BLACK);
+        if (wx < right)
+            ui_draw_text_px_maxw(fb, wx, (L.title_h - 16) / 2, wt,
+                                 COLOR_BLACK, 16, right - wx);
+    }
+
+    cal_draw_weekday_row(fb, &L);
+    cal_draw_grid_lines(fb, &L);
+
+    int dim = cal_days_in_month(year, month);
+    int dow1 = cal_solar_weekday_sun0(year, month, 1);
+    dow1 = (dow1 + 6) % 7;                      /* 与经典版一致：周一在前 */
+
+    for (int cell = 0; cell < CAL_GRID_CELLS; cell++) {
+        int d = cal_day_for_cell(cell, dow1, dim);
+        if (d == 0)
+            continue;
+        int col = cell % CAL_GRID_COLS;
+        int row = cell / CAL_GRID_COLS;
+        cal_draw_day_cell_37(fb, &L, d, col,
+                             L.grid_x + col * L.col_w,
+                             L.grid_top + row * L.row_h,
+                             (year == today_y && month == today_m && d == today_d));
+    }
+
+    char today[40];
+    snprintf(today, sizeof(today), "%04d-%02d-%02d", today_y, today_m, today_d);
+    char footer_left[80];
+    (void)cal_make_footer_left(footer_left, sizeof(footer_left));
+    ui_draw_footer(fb, footer_left, today);
+}
+
 static void cal_render_overview(fb_t *fb, int year, int month,
                                 int today_y, int today_m, int today_d)
 {
+    if (fb->width == 416 && fb->height == 240) {
+        cal_render_overview_37(fb, year, month, today_y, today_m, today_d);
+        return;
+    }
+
     const int W = fb->width;
     const int H = fb->height;
     const ui_layout_class_t layout = ui_layout_for(fb);
