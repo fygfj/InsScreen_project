@@ -1065,7 +1065,13 @@ static uint8_t *uc8253_to_native(const uint8_t *src, int pb)
     return dst;
 }
 
-static void uc8253_load_waveform(bool ghost_clear)
+/* 差分刷新用哪套寄存器波形：
+ *   0 = DU 短波形（相位短、无长反相，几乎不闪；残影会多一点）
+ *   1 = GC 波形（末端有一次 ~15 帧的反相，观感上轻闪一下；残影更少）
+ * 想换回来只改这一处。 */
+#define UC8253_DIFF_USE_GC 0
+
+static void uc8253_load_waveform(bool use_gc)
 {
     static const struct { uint8_t cmd; const uint8_t *data; size_t len; } gc[] = {
         { 0x20, UC8253_GC_LUT_VCOM, sizeof(UC8253_GC_LUT_VCOM) },
@@ -1081,13 +1087,11 @@ static void uc8253_load_waveform(bool ghost_clear)
         { 0x23, UC8253_DU_LUT_WB,   sizeof(UC8253_DU_LUT_WB)   },
         { 0x24, UC8253_DU_LUT_BB,   sizeof(UC8253_DU_LUT_BB)   },
     };
-    const void *banks = ghost_clear ? (const void *)gc : (const void *)du;
-    size_t count = ghost_clear ? (sizeof(gc) / sizeof(gc[0])) : (sizeof(du) / sizeof(du[0]));
-    (void)banks;
+    size_t count = use_gc ? (sizeof(gc) / sizeof(gc[0])) : (sizeof(du) / sizeof(du[0]));
     for (size_t i = 0; i < count; i++) {
-        uint8_t cmd = ghost_clear ? gc[i].cmd : du[i].cmd;
-        const uint8_t *d = ghost_clear ? gc[i].data : du[i].data;
-        size_t len = ghost_clear ? gc[i].len : du[i].len;
+        uint8_t cmd = use_gc ? gc[i].cmd : du[i].cmd;
+        const uint8_t *d = use_gc ? gc[i].data : du[i].data;
+        size_t len = use_gc ? gc[i].len : du[i].len;
         epd_cmd(cmd);
         epd_bulk(d, len);
     }
@@ -1109,7 +1113,7 @@ static void uc8253_begin(bool differential)
     epd_cmd(0x04);                       /* 上电 */
     epd_wait_ready(false);
     if (differential)
-        uc8253_load_waveform(true);
+        uc8253_load_waveform((UC8253_DIFF_USE_GC) != 0);
 }
 
 /** 写入 0x10（旧帧）/ 0x13（新帧）。由 EPD_CMD_DATA_UC8253 数据模式调用。 */
@@ -1154,7 +1158,8 @@ static void uc8253_write_frames(const uint8_t *bw, int pb)
         s_uc8253_prev_valid = true;
     }
     s_uc8253_fast_streak = fast ? (s_uc8253_fast_streak + 1) : 0;
-    ESP_LOGI(TAG, "UC8253 %s frame (%d bytes)", fast ? "fast" : "full", pb);
+    ESP_LOGI(TAG, "UC8253 %s frame (%d bytes)",
+             fast ? ((UC8253_DIFF_USE_GC) ? "fast/gc" : "fast/du") : "full", pb);
 }
 
 /** 整屏填充纯色（清屏用）。走与前帧缓存一致的路径，保证快刷基准正确。 */
